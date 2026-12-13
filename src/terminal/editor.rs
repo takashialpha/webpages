@@ -12,7 +12,7 @@
 use leptos::html;
 use leptos::prelude::*;
 
-use super::fits;
+use super::{fits, next_frame};
 
 #[derive(Clone, Copy)]
 pub struct Editor {
@@ -65,7 +65,7 @@ impl Editor {
         self.set(String::new());
         self.scrolled.set(0);
         self.column.set(0);
-        request_animation_frame(move || {
+        next_frame(move || {
             if let Some(field) = self.field.get_untracked() {
                 field.set_value("");
                 let _ = field.set_selection_range(0, 0);
@@ -152,7 +152,7 @@ impl Editor {
     /// Next frame: changing the line rewrites `prop:value` and puts the caret
     /// at the end, so placing it first would be overwritten.
     pub fn put_caret(self, at: usize) {
-        request_animation_frame(move || {
+        next_frame(move || {
             if let Some(field) = self.field.get_untracked() {
                 let units: usize = field.value().chars().take(at).map(char::len_utf16).sum();
                 let units = u32::try_from(units).unwrap_or(u32::MAX);

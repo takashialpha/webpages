@@ -16,7 +16,6 @@ WorkingDirectory=/opt/webpages/current
 ExecStart=/opt/webpages/current/webpages
 Environment=LEPTOS_OUTPUT_NAME=webpages
 Environment=LEPTOS_SITE_ROOT=site
-Environment=LEPTOS_SITE_PKG_DIR=pkg
 Environment=LEPTOS_SITE_ADDR=[::1]:3000
 Environment=LEPTOS_HASH_FILES=true
 # Outside the release directory on purpose: a deploy replaces

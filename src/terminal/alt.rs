@@ -101,11 +101,16 @@ impl Alt {
     }
 
     /// Asks for the next frame, unless the loop has been torn down.
+    ///
+    /// A frame refused is a program that never draws again, holding a screen
+    /// nothing will ever change, so it gives the screen back instead.
     fn step(self, last: f64) {
         let Some(tick) = self.tick.get_value() else {
             return;
         };
-        request_animation_frame(move || tick(last));
+        if request_animation_frame(move || tick(last)).is_err() {
+            self.leave();
+        }
     }
 
     /// One frame: resize to whatever the screen is now, let the program draw,

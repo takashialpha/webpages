@@ -87,7 +87,6 @@ To do it by hand, copy the binary, `target/release/hash.txt` and `target/site` t
 ```sh
 export LEPTOS_OUTPUT_NAME="webpages"
 export LEPTOS_SITE_ROOT="site"
-export LEPTOS_SITE_PKG_DIR="pkg"
 export LEPTOS_SITE_ADDR="[::1]:3000"
 export LEPTOS_HASH_FILES="true"
 export WALL_PATH="/home/takashi/webpages/wall.txt"

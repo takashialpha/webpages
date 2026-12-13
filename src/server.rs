@@ -73,7 +73,7 @@ pub async fn run() -> ExitCode {
         address = %listener.local_addr().unwrap_or(addr),
         build = crate::BUILD,
         site_root = %leptos_options.site_root,
-        site_pkg_dir = %leptos_options.site_pkg_dir,
+        site_pkg_root = %leptos_options.site_pkg_path().display(),
         wall = %wall.path().display(),
         "listening",
     );

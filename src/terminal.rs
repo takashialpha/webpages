@@ -83,6 +83,16 @@ fn fits(span: f64, cell: f64) -> usize {
     (span / cell).floor().clamp(1.0, 4096.0) as usize
 }
 
+/// Runs something next frame, for the work here that only nudges the view:
+/// scrolling to the prompt, placing the caret, putting the keyboard back.
+///
+/// The browser has no reason to refuse a frame, and if it ever did, the nudge
+/// is lost and the next keystroke puts it right, so a refusal is let go. The
+/// frame loop is the one caller that cannot shrug it off; see [`Alt`].
+fn next_frame(work: impl FnOnce() + 'static) {
+    let _ = request_animation_frame(work);
+}
+
 #[component]
 pub fn Terminal(children: Children) -> impl IntoView {
     let session = RwSignal::new(Session::new());
@@ -159,7 +169,7 @@ pub fn Terminal(children: Children) -> impl IntoView {
     // scroll the document itself even with `overflow: hidden` on the body,
     // which is exactly what drags the fixed terminal out of place.
     let scroll_to_prompt = move || {
-        request_animation_frame(move || {
+        next_frame(move || {
             if let Some(screen) = screen_ref.get_untracked() {
                 screen.set_scroll_top(screen.scroll_height());
             }
@@ -403,7 +413,7 @@ pub fn Terminal(children: Children) -> impl IntoView {
         // Not on keyup: a held key repeats keydown and sends no keyup until
         // release, which left the drawn cursor behind for as long as it was
         // down.
-        request_animation_frame(move || line.sync());
+        next_frame(move || line.sync());
     };
 
     view! {
