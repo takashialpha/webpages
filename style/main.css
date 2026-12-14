@@ -523,7 +523,7 @@ a:focus-visible,
   font-family: "Fira Sans", system-ui, sans-serif;
   font-size: 1.0625rem;
   line-height: 1.6;
-  /* Room for the wall's 80 cells of 8px inside a feed item. */
+  /* Room for 80 columns of 8px art inside a feed item. */
   max-width: 46rem;
   min-height: 100dvh;
   margin: 0 auto;
@@ -715,15 +715,16 @@ a.card:hover {
   font-size: 0.9375rem;
 }
 
-.item.wall {
+.item.art {
   padding-inline: 1rem;
 }
 
-/* The board as a lit screen: faint scanlines behind it, the written cells
-   glowing a little, and the untouched ones dotted so the grid shows. One cell
-   is one VGA glyph, never scaled to a blur, so a narrow screen scrolls it. */
-.board {
+/* The art on a lit screen: faint scanlines behind it and the characters
+   glowing a little. One character is one VGA glyph, never scaled to a blur,
+   so a narrow screen scrolls it instead. */
+.screen-art {
   margin: 0;
+  padding: 0.75rem;
   overflow-x: auto;
   border-radius: 6px;
   background:
@@ -733,30 +734,10 @@ a.card:hover {
       color-mix(in srgb, var(--fg) 4%, transparent) 3px 4px
     ),
     color-mix(in srgb, var(--fg) 3%, var(--bg));
+  color: var(--bright);
   font-family: "VGA", ui-monospace, monospace;
   font-size: 16px;
   line-height: 1;
-}
-
-.board .ruler,
-.board pre {
-  width: max-content;
-  margin: 0;
-  font: inherit;
-  white-space: pre;
-}
-
-.board .ruler {
-  padding: 0.25rem 0 0.125rem;
-  color: var(--dim);
-}
-
-.board .blank {
-  color: color-mix(in srgb, var(--dim) 45%, transparent);
-}
-
-.board .ink {
-  color: var(--bright);
   text-shadow: 0 0 6px color-mix(in srgb, var(--bright) 55%, transparent);
 }
 

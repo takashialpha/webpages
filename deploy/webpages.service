@@ -13,9 +13,9 @@ Environment=LEPTOS_OUTPUT_NAME=webpages
 Environment=LEPTOS_SITE_ROOT=site
 Environment=LEPTOS_SITE_ADDR=[::1]:3000
 Environment=LEPTOS_HASH_FILES=true
-# The wall as visitors left it, beside the releases so a deploy never touches
-# it. Read only, and optional: without it the front page has no wall.
-Environment=WALL_PATH=/opt/webpages/wall.txt
+# The ASCII art on the front page, beside the releases so a deploy never
+# touches it. Read only, and optional: without it the page has no art.
+Environment=ART_PATH=/opt/webpages/art.txt
 Restart=on-failure
 RestartSec=2
 

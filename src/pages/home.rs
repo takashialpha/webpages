@@ -5,14 +5,14 @@
 //! nowhere.
 //!
 //! The feed is what is going on, read off things rather than posted: numbers
-//! from GitHub, and the wall as visitors left it, read off the server's disk.
+//! from GitHub, and some ASCII art, read off the server's disk.
 //! An item with nothing to show is left out, not shown empty.
 
 use leptos::prelude::*;
 
 use super::TextFont;
 use crate::seo::Seo;
-use crate::server::{github, wall};
+use crate::server::{art, github};
 
 /// Somewhere else at takashialpha.com.
 struct Place {
@@ -56,7 +56,7 @@ pub fn Home() -> impl IntoView {
                 {PLACES.iter().map(|place| view! { <li>{card(place)}</li> }).collect_view()}
             </ul>
 
-            <section class="feed">{github()}{wall()}</section>
+            <section class="feed">{github()}{art()}</section>
 
             <footer class="foot">
                 <a href="https://github.com/takashialpha" target="_blank" rel="noreferrer">
@@ -130,58 +130,18 @@ fn github() -> Option<impl IntoView> {
     })
 }
 
-/// The wall, to read, when the server has the archive. A broken one is for
-/// the status page to report; here it is only left out.
-fn wall() -> Option<impl IntoView> {
-    let board = wall::read().ok().flatten()?;
-    let written = board.written();
+/// The art, when the server has it. One that cannot be read is only left
+/// out: it is decoration, not something to report.
+fn art() -> Option<impl IntoView> {
+    let art = art::read()
+        .ok()
+        .flatten()
+        .filter(|art| !art.trim().is_empty())?;
     Some(view! {
-        <article class="item wall">
-            <h2>"the wall"</h2>
-            <p class="item-note">
-                "visitors wrote on it one character at a time, " {written}
-                " cells of it. it closed in december 2026, and this is how they left it."
-            </p>
-            <figure class="board" aria-label="the wall, 80 by 24">
-                <div class="ruler" aria-hidden="true">
-                    {ruler()}
-                </div>
-                <pre>{board.into_rows().into_iter().map(|row| view! { <div>{cells(&row)}</div> }).collect_view()}</pre>
-            </figure>
+        <article class="item art">
+            <h2>"ascii art"</h2>
+            <p class="item-note">"some ascii art by me."</p>
+            <pre class="screen-art">{art}</pre>
         </article>
     })
-}
-
-/// Column numbers along the top, every ten, the way the board was addressed.
-fn ruler() -> String {
-    (0..wall::COLS)
-        .map(|column| {
-            if column % 10 == 0 {
-                char::from_digit(u32::try_from(column / 10).unwrap_or_default(), 10).unwrap_or(' ')
-            } else if column % 5 == 0 {
-                '\''
-            } else {
-                ' '
-            }
-        })
-        .collect()
-}
-
-/// A row as runs: what was written, bright, and the cells nobody touched,
-/// dotted so the grid shows.
-fn cells(row: &[char]) -> impl IntoView + use<> {
-    let mut runs: Vec<(bool, String)> = Vec::new();
-    for cell in row {
-        let blank = *cell == ' ';
-        let shown = if blank { '\u{b7}' } else { *cell };
-        match runs.last_mut() {
-            Some((run_blank, text)) if *run_blank == blank => text.push(shown),
-            _ => runs.push((blank, shown.to_string())),
-        }
-    }
-    runs.into_iter()
-        .map(
-            |(blank, text)| view! { <span class=if blank { "blank" } else { "ink" }>{text}</span> },
-        )
-        .collect_view()
 }

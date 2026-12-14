@@ -8,7 +8,7 @@ use std::path::Path;
 
 use leptos::config::LeptosOptions;
 
-use super::{github, wall};
+use super::github;
 use crate::clock;
 
 /// Worst last, so the worst of several is their maximum.
@@ -41,7 +41,6 @@ impl Finding {
 pub fn diagnose(options: &LeptosOptions) -> Vec<Finding> {
     let mut findings = assets(options);
     findings.push(github());
-    findings.push(wall());
     findings
 }
 
@@ -128,28 +127,5 @@ fn github() -> Finding {
             format!("never answered ({error}); the front page leaves the numbers out"),
         ),
         (None, None) => Finding::new("github", Health::Degraded, "not answered yet"),
-    }
-}
-
-fn wall() -> Finding {
-    let Some(path) = wall::path() else {
-        return Finding::new(
-            "wall archive",
-            Health::Degraded,
-            "WALL_PATH is not set, so the front page has no wall",
-        );
-    };
-    match wall::read() {
-        Ok(Some(board)) => Finding::new(
-            "wall archive",
-            Health::Ok,
-            format!("{}, {} cells written", path.display(), board.written()),
-        ),
-        Ok(None) => Finding::new("wall archive", Health::Degraded, "WALL_PATH is not set"),
-        Err(error) => Finding::new(
-            "wall archive",
-            Health::Degraded,
-            format!("{}: {error}", path.display()),
-        ),
     }
 }

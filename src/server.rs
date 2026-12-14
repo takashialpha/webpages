@@ -3,12 +3,12 @@
 //!
 //! In the library rather than the binary, so `main.rs` is only an entry point.
 
+pub mod art;
 pub mod diagnosis;
 pub mod github;
 mod logging;
 mod routes;
 mod shutdown;
-pub mod wall;
 
 use std::process::ExitCode;
 

@@ -34,9 +34,9 @@ Typing something that is not a command gets a shell's answer rather than one cat
 
 **Themes.** `theme` lists the palettes, `theme <name>` switches. Programs draw in the sixteen colours a console has and the stylesheet resolves them, so they follow the palette without knowing palettes exist.
 
-**A feed on the front page.** Read off things rather than posted. The GitHub card has the all-time commit count and the stars on the pinned repositories, which the server asks GitHub for every six hours and keeps in memory; the pinned repositories are listed in `src/server/github.rs`, since pins are only in GitHub's GraphQL API, which wants a token. The wall card is the board as visitors left it when it closed, read off the server's disk from `WALL_PATH` on every render, so editing the file is how it changes. An item with nothing to show is left out rather than shown empty.
+**A feed on the front page.** Read off things rather than posted. The GitHub card has the all-time commit count and the stars on the pinned repositories, which the server asks GitHub for every six hours and keeps in memory; the pinned repositories are listed in `src/server/github.rs`, since pins are only in GitHub's GraphQL API, which wants a token. The art card is some ASCII art of mine, read off the server's disk from `ART_PATH` on every render, so editing the file is how it changes. An item with nothing to show is left out rather than shown empty.
 
-**A status page.** `/status` lists the services, how long each has been up and what it runs, then what the server finds when it checks itself: the site root, the hash file, GitHub, the wall archive. It is also the health check: it answers 503 when a check finds the site broken, it is never cached, and the deploy script's last check is that it answers 200.
+**A status page.** `/status` lists the services, how long each has been up and what it runs, then what the server finds when it checks itself: the site root, the hash file, GitHub. It is also the health check: it answers 503 when a check finds the site broken, it is never cached, and the deploy script's last check is that it answers 200.
 
 **A resume.** `/resume` lays it out for a screen and, through the print styles, for paper: its "download pdf" button is the browser's own print dialog, so the PDF is made by the visitor's browser and never by the server. `resume` in the tty prints the same words. Both read `src/resume.rs`, so they cannot disagree.
 
@@ -92,7 +92,7 @@ export LEPTOS_SITE_ADDR="[::1]:3000"
 export LEPTOS_HASH_FILES="true"
 ```
 
-The server keeps no state and writes nothing, so a release directory is all it needs, and the unit gives it nothing else. It does reach out, to `api.github.com` for the GitHub numbers; if it cannot, they are left off the page. It reads one file outside its release, the wall archive at `/opt/webpages/wall.txt`, where `WALL_PATH` in the unit points.
+The server keeps no state and writes nothing, so a release directory is all it needs, and the unit gives it nothing else. It does reach out, to `api.github.com` for the GitHub numbers; if it cannot, they are left off the page. It reads one file outside its release, the art at `/opt/webpages/art.txt`, where `ART_PATH` in the unit points.
 
 The server shuts down on SIGINT or SIGTERM, waiting for the requests in flight, and exits non zero if it fails to start. `/status` is the health check.
 
