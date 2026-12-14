@@ -1,9 +1,11 @@
-//! The site: the shell in the browser, the server behind it, and the few
-//! things both halves have to agree on.
+//! The site: its pages, the shell in the browser, the server behind them, and
+//! the few things both halves have to agree on.
 //!
-//! Built twice from one crate. `ssr` is the server binary; `hydrate` is the
-//! wasm bundle. A module that exists on both sides says so, usually by having
-//! two versions of the same function with the same signature.
+//! Built twice from one crate. `ssr` is the server binary, and renders every
+//! page; `hydrate` is the wasm bundle, and runs only the islands in them. The
+//! page modules are the server's alone. A module that exists on both sides says
+//! so, usually by having two versions of the same function with the same
+//! signature.
 
 // A big static view tree becomes a deeply nested generic future, and resolving
 // or hydrating one goes past the default depth of 128.
@@ -11,26 +13,46 @@
 // Nothing in the site needs unsafe, so nothing may bring it back.
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "ssr")]
 pub mod app;
 pub mod args;
 pub mod clock;
 pub mod commands;
 pub mod fs;
+#[cfg(feature = "ssr")]
+pub mod pages;
 pub mod program;
+pub mod resume;
 pub mod screen;
+#[cfg(feature = "ssr")]
 pub mod seo;
 #[cfg(feature = "ssr")]
 pub mod server;
 pub mod shell;
+pub mod status;
 pub mod terminal;
 pub mod theme;
 pub mod viewport;
-pub mod wall;
 pub mod wasi;
 
 /// Where the site lives. The one place the domain is written: the canonical
 /// link, the Open Graph tags, the sitemap and the prompt all come from here.
 pub const SITE_URL: &str = "https://takashialpha.com";
+
+/// A page's full address. The front page is the bare domain, the way it has
+/// always been linked; the canonical links and the sitemap both use this, so
+/// they cannot disagree.
+#[must_use]
+pub fn page_url(path: &str) -> String {
+    match path {
+        "/" => SITE_URL.to_owned(),
+        path => format!("{SITE_URL}{path}"),
+    }
+}
+
+/// Who this is, in a paragraph: the front page opens on it and it is the
+/// description search engines show. One file, so the two cannot drift.
+pub const INTRO: &str = include_str!("../content/intro.txt").trim_ascii_end();
 
 /// The commit this was built from. CI sets `GITHUB_SHA`; a local build has no
 /// commit to name and says so.
@@ -82,63 +104,17 @@ pub fn uname() -> String {
         .unwrap_or_else(|| "Linux takashialpha unknown".to_owned())
 }
 
-/// The path a render is a 404 for, put in context by the fallback route and
-/// read back by [`missing`].
-#[cfg(not(feature = "hydrate"))]
-#[derive(Clone)]
-pub struct Missing(pub String);
-
-/// A requested path, cut to something one terminal line can hold.
-///
-/// Cut here rather than where it is shown, so the server stamps and the browser
-/// reads back the same string. A url can be as long as a proxy allows, and the
-/// page echoes this one.
-#[cfg(not(feature = "hydrate"))]
-#[must_use]
-pub fn missing_path(path: &str) -> String {
-    /// Longer than any path this site ever served.
-    const MOST: usize = 64;
-
-    match path.char_indices().nth(MOST) {
-        None => path.to_owned(),
-        // Three dots rather than an ellipsis: the console font is a code page,
-        // and this is drawn in it.
-        Some((cut, _)) => format!("{}...", &path[..cut]),
-    }
-}
-
-/// The path that was asked for and is not here, or `None` on the page that is.
-///
-/// A 404 is this same page with a line about the path added, so the browser has
-/// to learn which of the two it is hydrating. The server stamps it onto
-/// `<html data-missing>`, the way it does the kernel and the programs, and for
-/// the same reason: there is no other way for the browser to know.
-#[cfg(not(feature = "hydrate"))]
-#[must_use]
-pub fn missing() -> Option<String> {
-    leptos::prelude::use_context::<Missing>().map(|Missing(path)| path)
-}
-
-/// Reads back what the server stamped, so the page hydrates to identical markup.
-#[cfg(feature = "hydrate")]
-#[must_use]
-pub fn missing() -> Option<String> {
-    leptos::prelude::document()
-        .document_element()
-        .and_then(|html| html.get_attribute("data-missing"))
-        .filter(|path| !path.is_empty())
-}
-
 /// [`BUILD`] cut to the usual seven characters, when it is a full sha.
 #[must_use]
 pub fn short_build() -> &'static str {
     BUILD.get(..7).unwrap_or(BUILD)
 }
 
+/// Wakes the islands on whatever page this is. The rest of the page is the
+/// server's markup and stays that way.
 #[cfg(feature = "hydrate")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn hydrate() {
-    use crate::app::App;
     console_error_panic_hook::set_once();
-    leptos::mount::hydrate_body(App);
+    leptos::mount::hydrate_islands();
 }

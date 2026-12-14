@@ -1,14 +1,35 @@
 /* ───────────────────────────────────────────────────────────────────────────
-   takashialpha.com, as a tty.
+   takashialpha.com: the pages, and the tty.
 
-   Set in the IBM VGA 8x16 ROM font, the one a text-mode console draws. Its cell
-   is 8 by 16, so it is only crisp at multiples of 16px and there is no fluid
-   type anywhere. `line-height: 1` is the real cell height, not a guess.
+   The pages are set in Fira Sans. The tty is set in the IBM VGA 8x16 ROM
+   font, the one a text-mode console draws. Its cell is 8 by 16, so it is only
+   crisp at multiples of 16px and the tty has no fluid type anywhere.
+   `line-height: 1` is the real cell height, not a guess.
 
-   It has no bold face. A console fakes bold with a bright colour and so does
+   The VGA font has no bold face. A console fakes bold with a bright colour and so does
    this, because asking for a weight the font does not have gets you a smeared
    synthetic one.
+
+   Both share the palettes, so `theme` in the tty recolours the pages too.
    ─────────────────────────────────────────────────────────────────────────── */
+
+/* Two weights, Latin only: everything here is English, and each extra face is
+   another request before the text settles. */
+@font-face {
+  font-family: "Fira Sans";
+  src: url("/fonts/fira-sans-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Fira Sans";
+  src: url("/fonts/fira-sans-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
 
 @font-face {
   font-family: "VGA";
@@ -123,18 +144,31 @@
 
 html,
 body {
-  height: 100%;
   margin: 0;
   padding: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+/* ── tty ────────────────────────────────────────────────────────────────────
+   Everything from here to the pages is the terminal's. The frame is set on the
+   document while one is showing, because the cell has to be measured against
+   the body (see viewport.rs) and the page behind must not scroll.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+html:has(.tty),
+html:has(.tty) body {
+  height: 100%;
   /* The terminal is fixed to the visible viewport, so the page behind has
      nothing to scroll. On ios it is that page scroll which drags a fixed
      element out of place and leaves it there until the gesture ends. */
   overflow: hidden;
 }
 
-body {
-  background: var(--bg);
-  color: var(--fg);
+body:has(.tty) {
   /* One face is shipped, so the generic stack is the whole fallback. */
   font-family: "VGA", ui-monospace, monospace;
   /* One cell. Also the floor below which ios zooms a focused input. */
@@ -151,7 +185,7 @@ body {
 }
 
 @media (min-width: 720px) {
-  body {
+  body:has(.tty) {
     /* Doubled, the way a console doubles its font on a hidpi screen. A 16px
        cell lands 78 to 84 columns on a desktop, which is the width a real
        console runs at. 20px would be blurry: the bitmap only divides by 16. */
@@ -199,9 +233,8 @@ body {
   padding: 12px;
   /* Padding added on rather than included: under `box-sizing: border-box` it
      would come out of the character count and slice the last column down the
-     middle. 85 is what the framed board needs: 80 columns, a border either
-     side, and the row numbers up the left. */
-  max-width: calc(85 * var(--cell) + 24px);
+     middle. 80 columns, the width a console runs at. */
+  max-width: calc(80 * var(--cell) + 24px);
 }
 
 .screen::-webkit-scrollbar {
@@ -239,23 +272,6 @@ body {
   inset: 0;
   opacity: 0;
   pointer-events: none;
-}
-
-/* Too wide for the screen, which on a phone means the graffiti board. It
-   scrolls sideways rather than wrapping, because a wrapped grid is not one. */
-.wide {
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-
-.wide::-webkit-scrollbar {
-  display: none;
-}
-
-.wide .line {
-  white-space: pre;
-  overflow-wrap: normal;
 }
 
 /* `ls` output. Auto-fill rather than a fixed count, so it columns on a wide
@@ -497,4 +513,632 @@ a:focus-visible,
 .key:active {
   background: var(--dim);
   color: var(--bg);
+}
+
+/* ── pages ──────────────────────────────────────────────────────────────────
+   Everything that is not the tty: one readable column, in the same palette.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+.page {
+  font-family: "Fira Sans", system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  /* Room for the wall's 80 cells of 8px inside a feed item. */
+  max-width: 46rem;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: clamp(2.5rem, 10vh, 6rem) 1.5rem 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+}
+
+.page h1 {
+  margin: 0;
+  color: var(--bright);
+  font-weight: 600;
+  font-size: clamp(2.25rem, 7vw, 3.25rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.page a:focus-visible {
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.intro {
+  margin: 1rem 0 0;
+  color: var(--fg);
+  max-width: 38rem;
+}
+
+/* The way in. Big because it is the one thing on the page that works today,
+   and set in the console face so it says where it goes before it is clicked. */
+.door {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1.75rem 2rem;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  color: var(--bright);
+  text-decoration: none;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
+}
+
+.door:hover {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.door-name {
+  font-family: "VGA", ui-monospace, monospace;
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.door-name::before {
+  content: "$ ";
+  color: var(--accent);
+}
+
+.door:hover .door-name::before {
+  color: var(--bg);
+}
+
+.door-summary {
+  color: inherit;
+  opacity: 0.8;
+}
+
+.places {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+
+/* A card that goes somewhere looks like it: lit, and lit further on hover. */
+.card {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--fg);
+  border-radius: 12px;
+  color: var(--fg);
+  text-decoration: none;
+  transition: border-color 120ms ease;
+}
+
+a.card:hover {
+  border-color: var(--accent);
+  color: var(--fg);
+}
+
+.card-name {
+  color: var(--bright);
+  font-weight: 600;
+}
+
+/* One that does not exist yet stays in the background. */
+.card.soon {
+  border-color: var(--dim);
+  color: var(--dim);
+}
+
+.card.soon .card-name {
+  color: var(--fg);
+}
+
+.badge {
+  position: absolute;
+  top: 1.25rem;
+  right: 1.5rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ── the feed ─────────────────────────────────────────────────────────────── */
+
+.feed {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Nothing in it yet: no gap for an empty box to sit in. */
+.feed:empty {
+  display: none;
+}
+
+.item {
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--dim);
+  border-radius: 12px;
+}
+
+.item h2 {
+  margin: 0;
+  color: var(--bright);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.item-note {
+  margin: 0.25rem 0 1rem;
+  color: var(--dim);
+  font-size: 0.9375rem;
+}
+
+.item h2 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.item h2 a:hover {
+  color: var(--link);
+}
+
+.stats {
+  margin-top: 0.75rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 1rem;
+}
+
+.stat {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+/* The palette's bright blue, console colour 12. */
+.stat-number {
+  color: var(--c12);
+  font-family: "VGA", ui-monospace, monospace;
+  font-size: 2.5rem;
+  line-height: 1;
+}
+
+.stat-label {
+  color: var(--dim);
+  font-size: 0.9375rem;
+}
+
+.item.wall {
+  padding-inline: 1rem;
+}
+
+/* The board as a lit screen: faint scanlines behind it, the written cells
+   glowing a little, and the untouched ones dotted so the grid shows. One cell
+   is one VGA glyph, never scaled to a blur, so a narrow screen scrolls it. */
+.board {
+  margin: 0;
+  overflow-x: auto;
+  border-radius: 6px;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 3px,
+      color-mix(in srgb, var(--fg) 4%, transparent) 3px 4px
+    ),
+    color-mix(in srgb, var(--fg) 3%, var(--bg));
+  font-family: "VGA", ui-monospace, monospace;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.board .ruler,
+.board pre {
+  width: max-content;
+  margin: 0;
+  font: inherit;
+  white-space: pre;
+}
+
+.board .ruler {
+  padding: 0.25rem 0 0.125rem;
+  color: var(--dim);
+}
+
+.board .blank {
+  color: color-mix(in srgb, var(--dim) 45%, transparent);
+}
+
+.board .ink {
+  color: var(--bright);
+  text-shadow: 0 0 6px color-mix(in srgb, var(--bright) 55%, transparent);
+}
+
+.foot {
+  margin-top: auto;
+  display: flex;
+  gap: 1.5rem;
+  font-size: 0.9375rem;
+}
+
+.foot a {
+  color: var(--dim);
+  text-decoration: none;
+}
+
+.foot a:hover {
+  color: var(--bright);
+}
+
+/* ── not found ───────────────────────────────────────────────────────────── */
+
+.missing {
+  justify-content: center;
+  gap: 1rem;
+}
+
+.missing .code {
+  margin: 0;
+  color: var(--err);
+  font-family: "VGA", ui-monospace, monospace;
+  font-size: 2rem;
+}
+
+.missing .path {
+  margin: 0;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+/* ── resume ─────────────────────────────────────────────────────────────────
+   One layout for the screen and for paper. Printing is how the PDF is made,
+   so the print rules below are the PDF's design.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+.resume {
+  gap: 2rem;
+  padding-top: 1.5rem;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.bar .home {
+  color: var(--dim);
+  text-decoration: none;
+}
+
+.bar .home:hover {
+  color: var(--bright);
+}
+
+.print {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.print:hover {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.print:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.headline {
+  margin: 0.75rem 0 0;
+  color: var(--fg);
+  font-size: 1.125rem;
+}
+
+.contact {
+  margin: 0.5rem 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+}
+
+.contact a,
+.resume .more a,
+.entries a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+.contact a:hover,
+.resume .more a:hover,
+.entries a:hover {
+  color: var(--bright);
+  text-decoration: underline;
+}
+
+.resume section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.resume h2 {
+  margin: 0;
+  padding-bottom: 0.375rem;
+  border-bottom: 1px solid var(--dim);
+  color: var(--accent);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.resume section p {
+  margin: 0;
+}
+
+/* One name column for every section, wide enough for the longest name, so the
+   descriptions line up down the whole page. */
+.entries {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 12rem 1fr;
+  gap: 0.5rem 1.5rem;
+}
+
+.entries dt {
+  color: var(--bright);
+  font-weight: 600;
+}
+
+.entries dd {
+  margin: 0;
+}
+
+/* Stacked on a phone: a name column would leave the text a sliver. */
+@media (max-width: 34rem) {
+  .entries {
+    grid-template-columns: 1fr;
+    gap: 0.125rem;
+  }
+
+  .entries dd {
+    margin-bottom: 0.625rem;
+  }
+}
+
+.resume .more {
+  color: var(--dim);
+}
+
+.focus {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+/* Paper: black on white whatever the palette, no screen furniture, and each
+   section kept whole where a page allows it. */
+@media print {
+  @page {
+    margin: 16mm 18mm;
+  }
+
+  /* With the attribute, to outrank the palettes: a page margin is painted in
+     the root's background, and it has to be paper too. */
+  :root,
+  :root[data-theme] {
+    /* Dark would have the margins painted the dark canvas colour. */
+    color-scheme: light;
+    --bg: #ffffff;
+    --fg: #222222;
+    --bright: #000000;
+    --dim: #777777;
+    --accent: #2e6b4f;
+    --link: #2e6b4f;
+    background: #ffffff;
+  }
+
+  .resume {
+    max-width: none;
+    min-height: 0;
+    padding: 0;
+    gap: 1.25rem;
+    font-size: 10.5pt;
+    line-height: 1.45;
+  }
+
+  .bar {
+    display: none;
+  }
+
+  .resume h1 {
+    font-size: 24pt;
+  }
+
+  .headline {
+    font-size: 11.5pt;
+  }
+
+  .resume section {
+    break-inside: avoid;
+    gap: 0.5rem;
+  }
+
+  /* Side by side on paper even when the window that printed was narrow. */
+  .entries {
+    grid-template-columns: 12rem 1fr;
+    gap: 0.25rem 1.25rem;
+  }
+
+  .entries dd {
+    margin-bottom: 0;
+  }
+}
+
+/* ── status ───────────────────────────────────────────────────────────────── */
+
+.status {
+  gap: 2rem;
+  padding-top: 1.5rem;
+}
+
+.status section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.status h2 {
+  margin: 0;
+  padding-bottom: 0.375rem;
+  border-bottom: 1px solid var(--dim);
+  color: var(--accent);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* Each state is a colour on a dot, and the words beside it say the same, so
+   the colour is never the only way to tell. */
+.ok {
+  --state: var(--accent);
+}
+
+.degraded {
+  --state: var(--c11);
+}
+
+.down {
+  --state: var(--err);
+}
+
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--state);
+  box-shadow: 0 0 8px var(--state);
+}
+
+.overall {
+  margin: 0.75rem 0 0;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  color: var(--bright);
+  font-size: 1.25rem;
+}
+
+.checked {
+  margin: 0.25rem 0 0;
+  color: var(--dim);
+  font-size: 0.9375rem;
+}
+
+.services,
+.checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.service {
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--dim);
+  border-radius: 12px;
+}
+
+.service-head {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.service-name {
+  color: var(--bright);
+  font-weight: 600;
+}
+
+.service-head a,
+.facts a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+.service-head a:hover,
+.facts a:hover {
+  text-decoration: underline;
+}
+
+.service-summary {
+  margin: 0.25rem 0 0.75rem;
+  color: var(--dim);
+}
+
+.facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1.25rem;
+}
+
+.facts dt {
+  color: var(--dim);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.check {
+  display: grid;
+  grid-template-columns: auto 9rem 1fr;
+  align-items: start;
+  gap: 0.75rem;
+}
+
+/* Centred on the first line, whatever the detail wraps to. */
+.check .dot {
+  margin-top: calc((1.6em - 0.625rem) / 2);
+}
+
+.check-name {
+  color: var(--bright);
+}
+
+.check-detail {
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 34rem) {
+  .check {
+    grid-template-columns: auto 1fr;
+  }
+
+  .check-detail {
+    grid-column: 2;
+  }
 }

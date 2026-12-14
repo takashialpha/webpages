@@ -1,3 +1,0 @@
-i handle my infrastructure end to end, from the servers and backend services all the way out to the client: vps and self-hosting, routing, dns, proxying, and containers when they make sense.
-
-all of it runs through takashialpha.com, which hosts my webpages and a few other services.

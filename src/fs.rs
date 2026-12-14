@@ -10,19 +10,10 @@ pub struct Entry {
     pub node: Node,
 }
 
-/// A file the binary does not carry, because it changes while you are looking
-/// at it. Reading one is a request, so whatever reads it answers later.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Live {
-    /// The shared board. See `wall.rs`.
-    Wall,
-}
-
-/// A directory, a file's text, a file the server holds, or something runnable.
+/// A directory, a file's text, or something runnable.
 pub enum Node {
     Dir(&'static [Entry]),
     File(&'static str),
-    Live(Live),
     Program(&'static crate::program::Listing),
 }
 
@@ -35,7 +26,7 @@ impl Node {
                 .iter()
                 .find(|entry| entry.name == name)
                 .map(|entry| &entry.node),
-            Self::File(_) | Self::Live(_) | Self::Program(_) => None,
+            Self::File(_) | Self::Program(_) => None,
         }
     }
 
@@ -44,17 +35,9 @@ impl Node {
     pub const fn entries(&self) -> &'static [Entry] {
         match *self {
             Self::Dir(entries) => entries,
-            Self::File(_) | Self::Live(_) | Self::Program(_) => &[],
+            Self::File(_) | Self::Program(_) => &[],
         }
     }
-}
-
-/// The first paragraph of `about.txt`, used word for word by the banner and by
-/// the meta description, so the intro is written once.
-#[must_use]
-pub fn intro() -> &'static str {
-    const ABOUT: &str = include_str!("../content/documents/about.txt");
-    ABOUT.split("\n\n").next().unwrap_or(ABOUT).trim_end()
 }
 
 pub const ROOT: Node = Node::Dir(&[
@@ -63,69 +46,10 @@ pub const ROOT: Node = Node::Dir(&[
         name: "bin",
         node: Node::Dir(crate::program::BIN),
     },
-    // A home directory, laid out like one.
+    // The GitHub profile README, trimmed down to what reads well under `cat`.
     Entry {
-        name: "documents",
-        node: Node::Dir(&[
-            Entry {
-                name: "about.txt",
-                node: Node::File(include_str!("../content/documents/about.txt")),
-            },
-            Entry {
-                name: "rust.txt",
-                node: Node::File(include_str!("../content/documents/rust.txt")),
-            },
-            Entry {
-                name: "linux.txt",
-                node: Node::File(include_str!("../content/documents/linux.txt")),
-            },
-            Entry {
-                name: "infra.txt",
-                node: Node::File(include_str!("../content/documents/infra.txt")),
-            },
-            Entry {
-                name: "design.txt",
-                node: Node::File(include_str!("../content/documents/design.txt")),
-            },
-            Entry {
-                name: "now.txt",
-                node: Node::File(include_str!("../content/documents/now.txt")),
-            },
-            Entry {
-                name: "contact.txt",
-                node: Node::File(include_str!("../content/documents/contact.txt")),
-            },
-        ]),
-    },
-    Entry {
-        name: "projects",
-        node: Node::Dir(&[
-            Entry {
-                name: "audium.txt",
-                node: Node::File(include_str!("../content/projects/audium.txt")),
-            },
-            Entry {
-                name: "swagsh.txt",
-                node: Node::File(include_str!("../content/projects/swagsh.txt")),
-            },
-            Entry {
-                name: "carboxyl.txt",
-                node: Node::File(include_str!("../content/projects/carboxyl.txt")),
-            },
-            Entry {
-                name: "webpages.txt",
-                node: Node::File(include_str!("../content/projects/webpages.txt")),
-            },
-        ]),
-    },
-    // The only file anyone else can write to, and the only one the server
-    // holds rather than this binary.
-    Entry {
-        name: "var",
-        node: Node::Dir(&[Entry {
-            name: "wall.txt",
-            node: Node::Live(Live::Wall),
-        }]),
+        name: "README.md",
+        node: Node::File(include_str!("../content/README.md")),
     },
 ]);
 

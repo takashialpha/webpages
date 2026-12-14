@@ -5,18 +5,21 @@
 //! ever sees arguments it declared.
 //!
 //! The registry is here so it reads as one list. The functions are grouped
-//! next door by what they touch: the tree, the box itself, or the board.
+//! next door by what they touch: the tree, the box itself, the server behind
+//! it, or the resume.
 
-mod board;
 mod files;
+mod resume;
+mod server;
 mod system;
 
 use crate::args::{Args, Completes, Flag, Spec, usage};
 use crate::shell::{Command, Line, Output, Session, Span, error};
 
-use board::graffiti;
 use files::{cat, cd, ls, pwd};
-use system::{clear, date, exit, set_theme, uptime, whoami};
+use resume::resume;
+use server::server;
+use system::{clear, date, exit, set_theme, whoami};
 
 /// No `-l`: its columns are mode, owner, group and mtime, and this tree has
 /// none of them.
@@ -83,6 +86,12 @@ pub const COMMANDS: &[Command] = &[
         run: cat,
     },
     Command {
+        name: "resume",
+        summary: "print the resume, or find the pdf",
+        spec: Spec::NONE,
+        run: resume,
+    },
+    Command {
         name: "pwd",
         summary: "print the working directory",
         spec: Spec::NONE,
@@ -101,22 +110,10 @@ pub const COMMANDS: &[Command] = &[
         run: date,
     },
     Command {
-        name: "uptime",
-        summary: "how long this server has been up",
+        name: "server",
+        summary: "what runs here, and how long it has been up",
         spec: Spec::NONE,
-        run: uptime,
-    },
-    Command {
-        name: "wall",
-        summary: "read and write the shared board",
-        spec: Spec {
-            flags: &[],
-            min: 0,
-            max: Some(3),
-            operand: "x y char",
-            completes: Completes::Nothing,
-        },
-        run: graffiti,
+        run: server,
     },
     Command {
         name: "theme",

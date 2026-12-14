@@ -17,11 +17,12 @@ use crate::commands::COMMANDS;
 use crate::fs;
 
 /// A run of text and the class it is painted with. Empty means the default
-/// foreground.
+/// foreground. With an `href` it is a link, the one thing in output you click.
 #[derive(Clone)]
 pub struct Span {
     pub text: String,
     pub class: &'static str,
+    pub href: Option<String>,
 }
 
 impl Span {
@@ -29,11 +30,21 @@ impl Span {
         Self {
             text: text.into(),
             class,
+            href: None,
         }
     }
 
     pub fn plain(text: impl Into<String>) -> Self {
         Self::new(text, "")
+    }
+
+    /// Text that goes somewhere, which need not be the address itself.
+    pub fn link(text: impl Into<String>, href: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            class: "link",
+            href: Some(href.into()),
+        }
     }
 }
 
@@ -68,9 +79,6 @@ pub enum Output {
     /// Flowed into as many columns as fit, the way `ls` lays itself out. CSS
     /// decides how many, so it follows the screen rather than assuming 80.
     Columns(Vec<Line>),
-    /// Too wide to wrap, so it scrolls sideways in its own box. A grid stops
-    /// being a grid the moment it wraps.
-    Wide(Vec<Line>),
     /// Nothing yet. The entry goes into the scrollback now and the task fills
     /// it in later, so the prompt comes back rather than waiting on a fetch.
     Pending(Task),
@@ -78,7 +86,8 @@ pub enum Output {
     Clear,
     /// Hands the screen to a program until it is done.
     Run(&'static crate::program::Listing),
-    /// Ends the session, the way a closed ssh connection does.
+    /// Leaves the terminal for the front page, the way logging out of a
+    /// console hands you back to where you came in.
     Exit,
     Nothing,
 }
@@ -132,7 +141,7 @@ pub fn body_lines(text: &str) -> Vec<Line> {
                 .spans(line)
                 .map(|span| {
                     if span.kind().is_some() {
-                        Span::new(span.as_str(), "link")
+                        Span::link(span.as_str(), span.as_str())
                     } else {
                         Span::plain(span.as_str())
                     }
@@ -205,7 +214,7 @@ fn launchable(session: &Session, name: &str, args: &[&str]) -> Output {
         Some(fs::Node::Dir(_)) => {
             return refused(name, "Is a directory", format!("try `cd {name}`"));
         }
-        Some(fs::Node::File(_) | fs::Node::Live(_)) => {
+        Some(fs::Node::File(_)) => {
             return refused(name, "Is a file", format!("try `cat {name}`"));
         }
         Some(&fs::Node::Program(listing)) if path => listing,

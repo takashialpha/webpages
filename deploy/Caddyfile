@@ -48,12 +48,6 @@ takashialpha.com {
 	@programs path /bin/*.wasm
 	header @programs Cache-Control "public, max-age=31536000, immutable"
 
-	# The board must never be held anywhere: it changes constantly and is read
-	# by a command, not a cache. The origin already says no-store; this is only
-	# here so a future matcher above cannot quietly cover it.
-	@board path /api/*
-	header @board Cache-Control "no-store"
-
 	reverse_proxy [::1]:3000
 }
 

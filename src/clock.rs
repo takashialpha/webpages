@@ -77,6 +77,21 @@ fn elapsed_millis() -> i64 {
     since_load_millis() as i64
 }
 
+/// `4 days, 2:11`, the way `uptime` says it.
+#[must_use]
+pub fn format_duration(secs: i64) -> String {
+    let days = secs / 86_400;
+    let hours = (secs % 86_400) / 3600;
+    let minutes = (secs % 3600) / 60;
+
+    let clock = format!("{hours}:{minutes:02}");
+    match days {
+        0 => clock,
+        1 => format!("1 day, {clock}"),
+        _ => format!("{days} days, {clock}"),
+    }
+}
+
 /// `Tue Aug 25 21:33:24 UTC 2026`, the way `date -u` prints it.
 #[must_use]
 pub fn format_utc(millis: i64) -> String {

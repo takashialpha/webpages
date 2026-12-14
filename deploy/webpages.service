@@ -1,5 +1,3 @@
-# A template: replace the user `takashi` with yours.
-
 [Unit]
 Description=takashialpha webpages (Leptos/Axum)
 After=network-online.target
@@ -9,19 +7,15 @@ Wants=network-online.target
 Type=exec
 User=webpages
 Group=webpages
-# The board lives in takashi's home so it can be edited by hand. The service
-# reaches it through the group, not by being that user.
-SupplementaryGroups=takashi
 WorkingDirectory=/opt/webpages/current
 ExecStart=/opt/webpages/current/webpages
 Environment=LEPTOS_OUTPUT_NAME=webpages
 Environment=LEPTOS_SITE_ROOT=site
 Environment=LEPTOS_SITE_ADDR=[::1]:3000
 Environment=LEPTOS_HASH_FILES=true
-# Outside the release directory on purpose: a deploy replaces
-# /opt/webpages/current wholesale and would take the board with it.
-# See the README for the three permissions this needs.
-Environment=WALL_PATH=/home/takashi/webpages/wall.txt
+# The wall as visitors left it, beside the releases so a deploy never touches
+# it. Read only, and optional: without it the front page has no wall.
+Environment=WALL_PATH=/opt/webpages/wall.txt
 Restart=on-failure
 RestartSec=2
 
@@ -30,13 +24,9 @@ CapabilityBoundingSet=
 PrivateTmp=yes
 PrivateDevices=yes
 ProtectSystem=strict
-# read-only rather than yes: `yes` hides the directory entirely, and
-# ReadWritePaths cannot open a path that is not there.
-ProtectHome=read-only
-# The `-` makes it optional. Without it, a missing directory fails the whole
-# namespace setup and the service does not start: a broken board should not take
-# the site down. The server logs an error when it cannot write.
-ReadWritePaths=-/home/takashi/webpages
+# Nothing it serves or reads lives in a home directory, and it writes nothing
+# anywhere.
+ProtectHome=yes
 ProtectProc=invisible
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
@@ -51,9 +41,6 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-# The board is the only file this writes, and it stays group-writable so it can
-# still be edited by hand. ReadWritePaths is what keeps that narrow.
-UMask=0002
 
 [Install]
 WantedBy=multi-user.target

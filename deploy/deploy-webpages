@@ -74,6 +74,11 @@ healthy() {
         curl -fsS -o /dev/null "$ORIGIN/bin/$program" \
             || { echo "program does not resolve: $program" >&2; return 1; }
     done < "$ROOT/current/site/bin/hash.txt"
+
+    # Last, the server's own verdict: the status page answers 503 when one of
+    # its checks finds the site broken, and names which.
+    curl -fsS -o /dev/null "$ORIGIN/status" \
+        || { echo "status page reports the site broken: see $ORIGIN/status" >&2; return 1; }
 }
 
 systemctl restart webpages
@@ -91,10 +96,4 @@ else
         echo "health check failed, and there is no previous release to roll back to" >&2
     fi
     exit 1
-fi
-
-# A service that cannot write the board loses everything drawn since the last
-# restart. The server says so at startup, so look for it having said so.
-if journalctl -u webpages --since "-1 min" 2>/dev/null | grep -q 'cannot write the graffiti board'; then
-    echo "warning: the service cannot write its board; see WALL_PATH in the unit" >&2
 fi

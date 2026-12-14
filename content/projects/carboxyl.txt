@@ -1,2 +1,0 @@
-currently maintaining: terminal web browser.
-https://github.com/carboxyl-rs/carboxyl

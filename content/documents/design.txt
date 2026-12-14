@@ -1,1 +1,0 @@
-i like thinking about systems as a whole. if the foundation is wrong, everything built on top of it gets harder to reason about and harder to maintain, so that's where i spend the time.

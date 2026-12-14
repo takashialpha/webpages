@@ -1,3 +1,0 @@
-my daily driver for years, and one of the tools i know best. i run my servers on it and usually know where things live and why they broke.
-
-i've dug into syscalls, memory management, init, filesystems, context switches, and everything around them.

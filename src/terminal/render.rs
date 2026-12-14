@@ -4,7 +4,7 @@
 
 use leptos::prelude::*;
 
-use crate::shell::{Line, Output, Span};
+use crate::shell::{Line, Output};
 
 /// The prompt, built the same way everywhere it appears.
 ///
@@ -23,36 +23,22 @@ pub fn prompt_view(tail: impl IntoView + 'static) -> impl IntoView {
     }
 }
 
-/// What `exit` prints before the session goes quiet. The personal line is in
-/// `content/logout.txt`, so rewording it is not a code change.
-pub fn farewell() -> Output {
-    const GOODBYE: &str = include_str!("../../content/logout.txt");
-
-    Output::Lines(vec![
-        vec![Span::plain("logout")],
-        vec![Span::plain(GOODBYE.trim_end())],
-        vec![Span::new(
-            format!("Connection to {} closed.", crate::site_host()),
-            "dim",
-        )],
-    ])
-}
-
 /// One line of output. Link spans become real anchors, the one thing here you
 /// click rather than type.
 fn render_line(line: &Line) -> AnyView {
     line.iter()
         .map(|span| {
-            if span.class == "link" {
-                view! {
-                    <a href=span.text.clone() target="_blank" rel="noreferrer">
-                        {span.text.clone()}
-                    </a>
-                }
-                .into_any()
-            } else {
-                view! { <span class=span.class>{span.text.clone()}</span> }.into_any()
-            }
+            span.href.as_ref().map_or_else(
+                || view! { <span class=span.class>{span.text.clone()}</span> }.into_any(),
+                |href| {
+                    view! {
+                        <a href=href.clone() target="_blank" rel="noreferrer">
+                            {span.text.clone()}
+                        </a>
+                    }
+                    .into_any()
+                },
+            )
         })
         .collect_view()
         .into_any()
@@ -65,15 +51,6 @@ pub fn render_output(output: &Output) -> AnyView {
             .map(|line| view! { <p class="line">{render_line(line)}</p> })
             .collect_view()
             .into_any(),
-        Output::Wide(ref lines) => view! {
-            <div class="wide">
-                {lines
-                    .iter()
-                    .map(|line| view! { <p class="line">{render_line(line)}</p> })
-                    .collect_view()}
-            </div>
-        }
-        .into_any(),
         Output::Columns(ref lines) => view! {
             <div class="cols">
                 {lines

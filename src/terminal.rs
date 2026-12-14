@@ -1,9 +1,9 @@
 //! The interactive terminal.
 //!
 //! This is the component and the keyboard. What it is made of sits beside it:
-//! `render.rs` turns output into markup, `editor.rs` is the line you are
-//! typing, and `alt.rs` is the screen a program takes and the loop that drives
-//! it. All three are `Copy` handles or plain functions, so the handlers here
+//! `banner.rs` is the login screen, `render.rs` turns output into markup,
+//! `editor.rs` is the line you are typing, and `alt.rs` is the screen a program
+//! takes and the loop that drives it. All three are `Copy` handles or plain functions, so the handlers here
 //! can hold them without ceremony.
 
 use leptos::ev::KeyboardEvent;
@@ -11,12 +11,14 @@ use leptos::html;
 use leptos::prelude::*;
 
 mod alt;
+mod banner;
 mod editor;
 mod render;
 
 use alt::Alt;
+use banner::Banner;
 use editor::Editor;
-use render::{farewell, prompt_view, render_output};
+use render::{prompt_view, render_output};
 
 use crate::program;
 use crate::shell::{self, Output, Session, Sink, Span};
@@ -31,27 +33,6 @@ struct Entry {
     /// A signal, because a command may answer later.
     output: RwSignal<Output>,
 }
-
-/// Puts the address bar right on a page that answered a 404.
-///
-/// The path that was asked for is not a place, so it does not stay in the bar
-/// once the page is alive: a reload or a bookmark would otherwise repeat a 404
-/// that has already been answered. `replaceState` rather than a navigation, so
-/// the page, the scrollback and the session are all exactly as they were and the
-/// only thing that changes is the url. It also takes the bad path out of the
-/// history, so going back goes wherever the visitor came from.
-#[cfg(feature = "hydrate")]
-fn clean_url() {
-    use wasm_bindgen::prelude::JsValue;
-
-    if let Ok(history) = window().history() {
-        let _ = history.replace_state_with_url(&JsValue::NULL, "", Some("/"));
-    }
-}
-
-/// The server has no address bar. Here so the module compiles there.
-#[cfg(not(feature = "hydrate"))]
-const fn clean_url() {}
 
 /// Whether anything is selected. `ctrl-c` copies if so, interrupts if not.
 #[cfg(feature = "hydrate")]
@@ -93,16 +74,21 @@ fn next_frame(work: impl FnOnce() + 'static) {
     let _ = request_animation_frame(work);
 }
 
-#[component]
-pub fn Terminal(children: Children) -> impl IntoView {
+/// The terminal, and the one island on the site: everything here runs in the
+/// browser, and everything around it is the server's.
+#[island]
+pub fn Terminal() -> impl IntoView {
     let session = RwSignal::new(Session::new());
     let scrollback = RwSignal::new(Vec::<Entry>::new());
-    // The path this page was a 404 for, if it was one. See `crate::missing`.
-    let missing = crate::missing();
     // `clear` takes the banner with it, the way clearing a real screen would.
     let banner = RwSignal::new(true);
-    // Set by `exit`. The prompt goes away and nothing else is read.
-    let closed = RwSignal::new(false);
+    // `exit` leaves the terminal for the front page, the way logging out of a
+    // console puts you back where you came in. A page load, because the pages
+    // are the server's and an island has no router to ask.
+    let leave = || {
+        // Refused only for a malformed address, and this one is fixed.
+        let _ = window().location().set_href("/");
+    };
 
     let input_ref = NodeRef::<html::Input>::new();
     let screen_ref = NodeRef::<html::Div>::new();
@@ -143,15 +129,6 @@ pub fn Terminal(children: Children) -> impl IntoView {
     // only arms the input: the keyboard still needs a tap, which no browser
     // will skip.
     Effect::new(move |_| line.focus());
-
-    // And on a 404, put the url right. An effect, so it happens once the page
-    // is running rather than during the render that says what is missing.
-    let asked = missing.is_some();
-    Effect::new(move |_| {
-        if asked {
-            clean_url();
-        }
-    });
 
     // A Safari attribute with no typed setter in leptos. Without it, ios
     // rewrites commands into prose as you type.
@@ -275,10 +252,7 @@ pub fn Terminal(children: Children) -> impl IntoView {
                     shell::pending(move |sink| launch(listing, sink)),
                 );
             }
-            Output::Exit => {
-                record(echoed, typed, farewell());
-                closed.set(true);
-            }
+            Output::Exit => leave(),
             output => record(echoed, typed, output),
         }
     };
@@ -355,7 +329,7 @@ pub fn Terminal(children: Children) -> impl IntoView {
                     banner.set(false);
                     true
                 }
-                // End of input closes the session, but only on an empty line,
+                // End of input leaves the terminal, but only on an empty line,
                 // or it would throw away what you were writing.
                 'd' if line.text.get_untracked().is_empty() => {
                     line.set("exit".to_owned());
@@ -469,23 +443,7 @@ pub fn Terminal(children: Children) -> impl IntoView {
                 aria-live="polite"
             >
                 <div class:gone=move || !banner.get()>
-                    {children()}
-                    // A url that is not here. The banner says what the box is;
-                    // this says what became of the path that was asked for, and
-                    // stays in the scrollback as the answer to it. Inside the
-                    // same block, so `clear` takes the whole login screen with
-                    // it. The url itself is put right by `clean_url` above.
-                    {missing
-                        .map(|path| {
-                            view! {
-                                <p class="line">
-                                    <span class="err">"404"</span>
-                                    <span class="dim">" no such page: "</span>
-                                    {path}
-                                </p>
-                                <p class="line">""</p>
-                            }
-                        })}
+                    <Banner/>
                 </div>
                 {move || {
                     scrollback
@@ -514,94 +472,92 @@ pub fn Terminal(children: Children) -> impl IntoView {
                 // hidden one mirrored into a span. Mirroring draws the caret at
                 // the end of the text even after Left, which lies about where
                 // typing will land.
-                <Show when=move || !closed.get()>
-                    <p class="line current">
-                        // Split so no one text node is shaped like an email
-                        // address. Cloudflare rewrites any that is into a link
-                        // it decodes on load, which left this prompt as two
-                        // nodes where the server sent one. Hydration bound to
-                        // the first, and every `cd` wrote there while the stale
-                        // tail sat beside it: `guest@host:~/projects$:~$`.
-                        {prompt_view(prompt_tail)}
-                        <span class="field">
-                            <input
-                                class="stdin"
-                                node_ref=input_ref
-                                type="text"
-                                autocapitalize="off"
-                                autocomplete="off"
-                                spellcheck="false"
-                                // Labels the phone's return key "go", since
-                                // that is what it does.
-                                enterkeyhint="go"
-                                aria-label="terminal input"
-                                prop:value=move || line.text.get()
-                                // The one place a click behaves normally, so
-                                // you can put the caret where you want it.
-                                on:pointerdown=|event| event.stop_propagation()
-                                on:input:target=move |event| {
-                                    // While a program has the screen this input
-                                    // is its keyboard and not the line. Every
-                                    // keydown is refused, but a phone inserts
-                                    // text without one the terminal can refuse,
-                                    // and what it inserted would be sitting on
-                                    // the line when the screen came back. The
-                                    // field is put back instead of read.
-                                    if alt.showing() {
-                                        event.target().set_value(&line.text.get_untracked());
-                                        return;
-                                    }
-                                    line.set(event.target().value());
-                                    line.sync();
+                <p class="line current">
+                    // Split so no one text node is shaped like an email
+                    // address. Cloudflare rewrites any that is into a link
+                    // it decodes on load, which left this prompt as two
+                    // nodes where the server sent one. Hydration bound to
+                    // the first, and every `cd` wrote there while the stale
+                    // tail sat beside it: `guest@host:~/bin$:~$`.
+                    {prompt_view(prompt_tail)}
+                    <span class="field">
+                        <input
+                            class="stdin"
+                            node_ref=input_ref
+                            type="text"
+                            autocapitalize="off"
+                            autocomplete="off"
+                            spellcheck="false"
+                            // Labels the phone's return key "go", since
+                            // that is what it does.
+                            enterkeyhint="go"
+                            aria-label="terminal input"
+                            prop:value=move || line.text.get()
+                            // The one place a click behaves normally, so
+                            // you can put the caret where you want it.
+                            on:pointerdown=|event| event.stop_propagation()
+                            on:input:target=move |event| {
+                                // While a program has the screen this input
+                                // is its keyboard and not the line. Every
+                                // keydown is refused, but a phone inserts
+                                // text without one the terminal can refuse,
+                                // and what it inserted would be sitting on
+                                // the line when the screen came back. The
+                                // field is put back instead of read.
+                                if alt.showing() {
+                                    event.target().set_value(&line.text.get_untracked());
+                                    return;
                                 }
-                                on:click=move |_| line.sync()
-                                on:select=move |_| line.sync()
-                                on:keydown=on_keydown
-                            />
-                            // The typed text, drawn over the input rather than
-                            // by it. An input lays its text out slightly
-                            // differently from a span, so a line used to change
-                            // appearance the moment it was echoed into the
-                            // scrollback as one. Both are spans now.
-                            //
-                            // After the input, so the selection the input draws
-                            // shows behind these glyphs rather than instead of
-                            // them.
-                            <span
-                                class="typed"
-                                aria-hidden="true"
-                                // `left`, not a transform: a transform puts
-                                // the text on its own layer, and a layer
-                                // rasterises glyphs on a different pixel grid
-                                // from the plain span this becomes when echoed.
-                                style:left=move || {
-                                    format!("calc({} * var(--cell) * -1)", line.scrolled.get())
-                                }
-                            >
-                                {move || line.text.get()}
-                            </span>
-                            // The block cursor, at the real caret column. The
-                            // native one is hidden in CSS.
-                            <span
-                                class="cursor"
-                                aria-hidden="true"
-                                style:left=move || {
-                                    format!(
-                                        "calc({} * var(--cell))",
-                                        line.column.get().saturating_sub(line.scrolled.get()),
-                                    )
-                                }
-                            >
-                                "_"
-                            </span>
+                                line.set(event.target().value());
+                                line.sync();
+                            }
+                            on:click=move |_| line.sync()
+                            on:select=move |_| line.sync()
+                            on:keydown=on_keydown
+                        />
+                        // The typed text, drawn over the input rather than
+                        // by it. An input lays its text out slightly
+                        // differently from a span, so a line used to change
+                        // appearance the moment it was echoed into the
+                        // scrollback as one. Both are spans now.
+                        //
+                        // After the input, so the selection the input draws
+                        // shows behind these glyphs rather than instead of
+                        // them.
+                        <span
+                            class="typed"
+                            aria-hidden="true"
+                            // `left`, not a transform: a transform puts
+                            // the text on its own layer, and a layer
+                            // rasterises glyphs on a different pixel grid
+                            // from the plain span this becomes when echoed.
+                            style:left=move || {
+                                format!("calc({} * var(--cell) * -1)", line.scrolled.get())
+                            }
+                        >
+                            {move || line.text.get()}
                         </span>
-                    </p>
-                </Show>
+                        // The block cursor, at the real caret column. The
+                        // native one is hidden in CSS.
+                        <span
+                            class="cursor"
+                            aria-hidden="true"
+                            style:left=move || {
+                                format!(
+                                    "calc({} * var(--cell))",
+                                    line.column.get().saturating_sub(line.scrolled.get()),
+                                )
+                            }
+                        >
+                            "_"
+                        </span>
+                    </span>
+                </p>
             </div>
 
             // Pointerdown with the default prevented, so focus never leaves
             // the input and the keyboard stays up.
-            <Show when=move || !closed.get() && !alt.showing()>
+            <Show when=move || !alt.showing()>
                 <div class="keys">
                     <button
                         class="key"

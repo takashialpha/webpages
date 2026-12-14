@@ -47,40 +47,40 @@ workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# Leptos renders through a global executor that only `leptos_axum`'s router
-# helpers install, and this binary serves its one route by hand. Already in the
-# tree via leptos, so naming it adds no crates.
-any_spawner = { version = "0", features = ["tokio"], optional = true }
 axum = { version = "0", features = ["http2"], optional = true }
 console_error_panic_hook = { version = "0", optional = true }
-# The board's rate limit. Hand-written windows and eviction are how you get a
-# limiter that is subtly wrong. Default features add a faster clock, a
-# concurrent map and a jitter source; `std` alone is plenty for one board.
-governor = { version = "0", default-features = false, features = [
-  "std",
-], optional = true }
 # `js_sys::WebAssembly` is how a guest is instantiated: the browser's own engine
 # runs it, so no interpreter ships in the bundle. Already in the tree.
 js-sys = { version = "0", optional = true }
-# Spelled out because a bare "0" never matches a prerelease. Back to "0" once
-# 0.9.0 is out.
-leptos = { version = "0.9.0-rc2" }
+# The leptos crates, this one through `leptos_router`, are spelled out because
+# a bare "0" never matches a prerelease. Back to "0" once 0.9.0 is out.
+#
+# `islands`: the pages are the server's, sent as plain markup, and only what is
+# marked `#[island]` runs in the browser. Today that is the terminal, so it is
+# the whole bundle.
+leptos = { version = "0.9.0-rc2", features = ["islands"] }
 leptos_axum = { version = "0.9.0-rc2", optional = true }
-leptos_meta = { version = "0.9.0-rc2" }
+# The head and the page table. Both only run on the server, since no island
+# has a head or a route of its own.
+leptos_meta = { version = "0.9.0-rc2", optional = true }
+leptos_router = { version = "0.9.0-rc2", optional = true }
 # Where a URL stops in a line of prose is fiddlier than it looks. Same answer on
 # the server and in the browser, which hydration needs.
 linkify = { version = "0" }
-# What the server binary uses directly: `fs` writes the board, `macros` is
-# `#[tokio::main]` and `select!`, `net` is `TcpListener`, `signal` is the
-# shutdown, `sync` is the lock that keeps board writes in order. Spelled out
+# Lets the terminal's viewport listeners be handed to a cleanup, which wants
+# `Send`, on a browser that has one thread. Leptos wraps its own listeners the
+# same way. Already in the tree.
+send_wrapper = { version = "0", optional = true }
+# What the server binary uses directly: `macros` is `#[tokio::main]` and
+# `select!`, `net` is `TcpListener`, `signal` is the shutdown, `time` is how
+# often the commit count is asked for. Spelled out
 # rather than inherited from axum's feature set, which is not ours to depend on.
 tokio = { version = "1", features = [
-  "fs",
   "macros",
   "net",
   "rt-multi-thread",
   "signal",
-  "sync",
+  "time",
 ], optional = true }
 # `date` wants one format and no time zones: the calendar and the formatter,
 # no parsing and no tzdb.
@@ -90,29 +90,31 @@ time = { version = "0", default-features = false, features = [
   "std",
 ] }
 tracing = { version = "0", optional = true }
+# The server asking GitHub for the commit count, a few times a day: a blocking
+# client, since it runs on its own thread, and rustls with its bundled roots,
+# so nothing depends on the box's certificate store. No gzip: the answer is a
+# few hundred bytes.
+ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
+serde_json = { version = "1", optional = true }
 # `ansi` implies `fmt`, which implies `registry` and `std`.
 tracing-subscriber = { version = "0", default-features = false, features = [
   "ansi",
   "env-filter",
 ], optional = true }
 wasm-bindgen = { version = "0", optional = true }
-# Awaits `fetch` for the `wall` command. Leptos re-exports it, but only behind a
-# `#[doc(hidden)]` path, so it is named here. Already in the tree.
+# Awaits a program's `fetch` and the console font's arrival. Leptos re-exports
+# it, but only behind a `#[doc(hidden)]` path, so it is named here. Already in
+# the tree.
 wasm-bindgen-futures = { version = "0", optional = true }
 # Only what leptos does not already switch on. `FontFaceSet` says when the
-# console font has landed and the cell can be measured, `History` puts the url
-# right on a 404, `Performance` is how long the page has been open, `Selection`
-# tells a ctrl-c copy from an interrupt, `VisualViewport` is the screen a phone
-# keyboard leaves. See viewport.rs, clock.rs and terminal.rs. Everything else,
-# fetch and styles included, leptos enables already, and asking twice is a
-# second place to keep in step.
-#
-# `History` is the one here that would compile without being asked for, because
-# `leptos_router` wants it and is in the tree under `leptos_axum`. That feature
-# set is not ours to depend on.
+# console font has landed and the cell can be measured, `Performance` is how
+# long the page has been open, `Selection` tells a ctrl-c copy from an
+# interrupt, `VisualViewport` is the screen a phone keyboard leaves. See
+# viewport.rs, clock.rs and terminal.rs. Everything else, fetch and styles
+# included, leptos enables already, and asking twice is a second place to keep
+# in step.
 web-sys = { version = "0", features = [
   "FontFaceSet",
-  "History",
   "Performance",
   "Selection",
   "VisualViewport",
@@ -123,20 +125,24 @@ hydrate = [
   "leptos/hydrate",
   "dep:console_error_panic_hook",
   "dep:js-sys",
+  "dep:send_wrapper",
   "dep:wasm-bindgen",
   "dep:wasm-bindgen-futures",
   "dep:web-sys",
 ]
 ssr = [
-  "dep:any_spawner",
   "dep:axum",
-  "dep:governor",
   "dep:tokio",
   "dep:leptos_axum",
   "dep:tracing",
   "dep:tracing-subscriber",
+  "dep:ureq",
+  "dep:serde_json",
   "leptos/ssr",
+  "dep:leptos_meta",
+  "dep:leptos_router",
   "leptos_meta/ssr",
+  "leptos_router/ssr",
 ]
 
 # A tree this size emits enough DWARF to overflow the 4 GiB range of 32-bit

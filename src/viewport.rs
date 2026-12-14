@@ -12,22 +12,27 @@
 /// Writes the visual viewport onto the document and keeps it up to date.
 ///
 /// `on_change` runs after each measurement, so the caller can put the prompt
-/// back in view. Nothing is ever unlistened: the terminal lives as long as the
-/// page.
+/// back in view. Everything is taken down again when the calling owner is: the
+/// terminal is a page among others, and each visit would otherwise leave
+/// another pair of listeners measuring for a terminal that is gone.
 #[cfg(feature = "hydrate")]
 pub fn track(on_change: impl Fn() + 'static) {
     use std::rc::Rc;
+
+    use send_wrapper::SendWrapper;
     use wasm_bindgen::JsCast as _;
     use wasm_bindgen::closure::Closure;
-    use wasm_bindgen::prelude::JsValue;
+    use wasm_bindgen_futures::JsFuture;
 
     // First, because it matters even on a browser with no visual viewport to
     // measure: the console font swaps in after the first paint, so a cell
     // measured before it lands is the fallback's, not its.
     if let Ok(ready) = leptos::prelude::document().fonts().ready() {
-        let arrived = Closure::<dyn FnMut(JsValue)>::new(|_| forget_cell_size());
-        let _ = ready.then(&arrived);
-        arrived.forget();
+        leptos::task::spawn_local(async move {
+            // Loaded or failed, the face in use now is the one that stays.
+            let _settled = JsFuture::from(ready).await;
+            forget_cell_size();
+        });
     }
 
     // Every browser this targets has one. Without it the stylesheet keeps its
@@ -39,10 +44,9 @@ pub fn track(on_change: impl Fn() + 'static) {
     let measure = Rc::new({
         let viewport = viewport.clone();
         move || {
-            let Some(html) = leptos::prelude::document().document_element() else {
+            let Some(style) = screen_style() else {
                 return;
             };
-            let style = html.unchecked_into::<web_sys::HtmlElement>().style();
             let _ = style.set_property("--screen-height", &format!("{}px", viewport.height()));
             // `position: fixed` resolves against the layout viewport, so the
             // offset is what pulls the terminal back over the visible part when
@@ -67,14 +71,38 @@ pub fn track(on_change: impl Fn() + 'static) {
     };
     // Scroll is ios sliding the visual viewport around inside the layout one,
     // which moves the terminal without resizing it.
-    let scrolled = {
-        let measure = Rc::clone(&measure);
-        Closure::<dyn Fn()>::new(move || measure())
-    };
-    let _ = viewport.add_event_listener_with_callback("resize", resized.as_ref().unchecked_ref());
-    let _ = viewport.add_event_listener_with_callback("scroll", scrolled.as_ref().unchecked_ref());
-    resized.forget();
-    scrolled.forget();
+    let scrolled = Closure::<dyn Fn()>::new(move || measure());
+
+    let listening = [("resize", resized), ("scroll", scrolled)];
+    for (event, listener) in &listening {
+        let _ = viewport.add_event_listener_with_callback(event, listener.as_ref().unchecked_ref());
+    }
+
+    // The owner wants this `Send`, and a browser has one thread, so it only
+    // ever runs where it was made.
+    let attached = SendWrapper::new((viewport, listening));
+    leptos::prelude::on_cleanup(move || {
+        let (viewport, listening) = attached.take();
+        for (event, listener) in &listening {
+            let _ = viewport
+                .remove_event_listener_with_callback(event, listener.as_ref().unchecked_ref());
+        }
+        // Back to the stylesheet's own `100dvh`, for whatever mounts next.
+        if let Some(style) = screen_style() {
+            let _ = style.remove_property("--screen-height");
+            let _ = style.remove_property("--screen-top");
+        }
+    });
+}
+
+/// The inline style of the document element, where the measurements go.
+#[cfg(feature = "hydrate")]
+fn screen_style() -> Option<web_sys::CssStyleDeclaration> {
+    use wasm_bindgen::JsCast as _;
+
+    leptos::prelude::document()
+        .document_element()
+        .map(|html| html.unchecked_into::<web_sys::HtmlElement>().style())
 }
 
 /// The server has no viewport. Here so the module still compiles into it.
