@@ -21,6 +21,7 @@ edition = "2024"
 # toolchain fails with a clear message instead of a syntax error on a feature
 # it does not have.
 rust-version = "1.100"
+authors = ["takashialpha <dev@takashialpha.com>"]
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/takashialpha/webpages"
 # Resolved against the workspace root, so every member points at the one README.
@@ -34,6 +35,7 @@ keywords = ["website", "leptos", "axum", "terminal"]
 categories = ["web-programming"]
 edition.workspace = true
 rust-version.workspace = true
+authors.workspace = true
 readme.workspace = true
 license.workspace = true
 repository.workspace = true

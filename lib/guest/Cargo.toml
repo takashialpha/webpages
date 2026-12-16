@@ -6,6 +6,7 @@ keywords = ["wasm", "wasi", "terminal"]
 categories = ["command-line-utilities"]
 edition.workspace = true
 rust-version.workspace = true
+authors.workspace = true
 readme.workspace = true
 license.workspace = true
 repository.workspace = true
