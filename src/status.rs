@@ -1,6 +1,6 @@
 //! What runs at takashialpha.com, and how each one is checked.
 //!
-//! One list, read by `server status` in the tty and later by a status page.
+//! One list, read by `server` in the tty and by the status page.
 //! How a service is checked is part of the entry, so a new kind of check is a
 //! new [`Check`] variant and every place that reports on services has to say
 //! what it does with it before it compiles.

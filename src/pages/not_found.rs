@@ -8,13 +8,14 @@ use leptos_meta::{Meta, Title};
 use leptos_router::hooks::use_location;
 
 use super::TextFont;
+use crate::seo::title;
 
 #[component]
 pub fn NotFound() -> impl IntoView {
     let path = use_location().pathname;
 
     view! {
-        <Title text="not found: takashialpha"/>
+        <Title text=title("not found")/>
         // A 404 already keeps it out of an index. This says so to anything
         // that reads the page and not the status.
         <Meta name="robots" content="noindex"/>

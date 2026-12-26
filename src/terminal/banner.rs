@@ -7,9 +7,10 @@ use crate::{short_build, uname};
 /// The login banner. Rendered by the server, so it is what a crawler or a
 /// visitor without JavaScript sees of the terminal.
 #[component]
-pub fn Banner() -> impl IntoView {
+pub fn Banner(children: Children) -> impl IntoView {
     view! {
         <div class="banner">
+            <h1 class="line">"takashialpha: a tty in the browser"</h1>
             <p class="line dim">{uname()}</p>
             <p class="line">""</p>
             // A motd says what the box runs, which is the natural place to
@@ -31,6 +32,10 @@ pub fn Banner() -> impl IntoView {
                 <span class="dim">" * build:      "</span>
                 <span class="accent">{short_build()}</span>
             </p>
+            <p class="line">
+                <span class="dim">" * front page: "</span>
+                <a href="/">"takashialpha.com"</a>
+            </p>
             <p class="line">""</p>
             // Who this is was said on the front page, the way into here. The
             // banner only says what the box is and where to start.
@@ -39,6 +44,8 @@ pub fn Banner() -> impl IntoView {
                 <span class="accent">"cat README.md"</span> " to start reading."
             </p>
             <p class="line">""</p>
+            // Last, right above the prompt, where ssh puts it.
+            {children()}
         </div>
     }
 }

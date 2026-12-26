@@ -1,5 +1,5 @@
 //! What the front page says about GitHub, asked of GitHub a few times a day:
-//! the all-time commit count and the stars on the pinned repositories.
+//! the past year's commit count and the stars on the pinned repositories.
 //!
 //! Both are asked for without a token. The commit search counts what an author
 //! has on the default branches of public repositories. Pins are not in the
@@ -19,13 +19,16 @@ use serde_json::Value;
 use tracing::{info, warn};
 
 const API: &str = "https://api.github.com";
-const COMMITS: &str = "/search/commits?q=author:takashialpha&per_page=1";
 const PINNED: &[&str] = &[
     "takashialpha/audium",
     "takashialpha/swagsh",
     "takashialpha/webpages",
     "carboxyl-rs/carboxyl",
 ];
+
+/// How far back the commit count goes: a rolling year, the way the profile's own
+/// graph counts, so it does not start from nothing every January.
+const YEAR: time::Duration = time::Duration::days(365);
 
 /// Often enough for numbers that move a few times a day, and far inside the
 /// limits without a token: ten searches a minute, sixty other calls an hour.
@@ -116,7 +119,11 @@ fn ask() -> Result<(u64, u64), Box<dyn Error + Send + Sync>> {
             .ok_or_else(|| format!("no {field} in the answer for {path}").into())
     };
 
-    let commits = get(COMMITS, "total_count")?;
+    let since = (time::OffsetDateTime::now_utc() - YEAR).date();
+    let commits = get(
+        &format!("/search/commits?q=author:takashialpha+author-date:{since}..*&per_page=1"),
+        "total_count",
+    )?;
     let mut stars = 0;
     for repo in PINNED {
         stars += get(&format!("/repos/{repo}"), "stargazers_count")?;

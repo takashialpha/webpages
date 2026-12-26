@@ -36,7 +36,12 @@ pub fn Status() -> impl IntoView {
     };
 
     view! {
-        <Seo title="takashialpha status" path="/status"/>
+        <Seo
+            page="status"
+            description="What runs at takashialpha.com, how long it has been up, and what the \
+                         server finds when it checks itself."
+            path="/status"
+        />
         <TextFont/>
 
         <main class="page status">
@@ -122,8 +127,18 @@ fn check(finding: Finding) -> impl IntoView {
         <li class=format!("check {}", class(finding.health))>
             <span class="dot"></span>
             <span class="check-name">{finding.name}</span>
+            <span class="check-state">{word(finding.health)}</span>
             <span class="check-detail">{finding.detail}</span>
         </li>
+    }
+}
+
+/// The state in a word, so the dot's colour is never the only way to tell.
+const fn word(health: Health) -> &'static str {
+    match health {
+        Health::Ok => "ok",
+        Health::Degraded => "degraded",
+        Health::Down => "failing",
     }
 }
 

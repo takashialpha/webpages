@@ -4,7 +4,7 @@
 //! The asset checks also run at startup, so the log and the page give the same
 //! cause for the same fault.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use leptos::config::LeptosOptions;
 
@@ -25,6 +25,9 @@ pub struct Finding {
     pub name: &'static str,
     pub health: Health,
     pub detail: String,
+    /// Where on the disk it looked. For the log: the status page is public, and
+    /// the server's paths are not.
+    pub path: Option<PathBuf>,
 }
 
 impl Finding {
@@ -33,6 +36,14 @@ impl Finding {
             name,
             health,
             detail: detail.into(),
+            path: None,
+        }
+    }
+
+    fn at(self, path: impl Into<PathBuf>) -> Self {
+        Self {
+            path: Some(path.into()),
+            ..self
         }
     }
 }
@@ -59,16 +70,17 @@ pub fn assets(options: &LeptosOptions) -> Vec<Finding> {
 
     // The quiet one: it starts fine, but `LEPTOS_SITE_ROOT` points nowhere and
     // every page renders without CSS or wasm.
-    let site_root = &*options.site_root;
-    findings.push(if Path::new(site_root).is_dir() {
-        Finding::new("site root", Health::Ok, site_root)
+    let site_root = Path::new(&*options.site_root);
+    let finding = if site_root.is_dir() {
+        Finding::new("site root", Health::Ok, "found")
     } else {
         Finding::new(
             "site root",
             Health::Down,
-            format!("{site_root} is not a directory, so static assets 404"),
+            "not a directory, so static assets 404",
         )
-    });
+    };
+    findings.push(finding.at(site_root));
 
     // The loud one, and the one that actually bit. Leptos resolves the hashed
     // bundle names through this file and looks for it beside the binary, not
@@ -79,20 +91,14 @@ pub fn assets(options: &LeptosOptions) -> Vec<Finding> {
             .ok()
             .and_then(|exe| exe.parent().map(|dir| dir.join(&*options.hash_file)));
         findings.push(match beside_binary {
-            Some(path) if path.is_file() => {
-                Finding::new("hash file", Health::Ok, path.display().to_string())
-            }
-            // Naming the path is the point: otherwise this looks the same as
-            // the file simply being somewhere else.
+            Some(path) if path.is_file() => Finding::new("hash file", Health::Ok, "found").at(path),
             Some(path) => Finding::new(
                 "hash file",
                 Health::Down,
-                format!(
-                    "{} not found, so every render panics; put it there or point \
-                     LEPTOS_HASH_FILE_NAME at it",
-                    path.display()
-                ),
-            ),
+                "not beside the binary, so every render panics; put it there or point \
+                 LEPTOS_HASH_FILE_NAME at it",
+            )
+            .at(path),
             None => Finding::new(
                 "hash file",
                 Health::Down,
@@ -108,7 +114,7 @@ fn github() -> Finding {
     let stats = github::stats();
     let numbers = |updated: i64| {
         format!(
-            "{} commits, {} stars on pinned repos, as of {}",
+            "{} commits in the past year, {} stars on pinned repos, as of {}",
             stats.commits.unwrap_or_default(),
             stats.stars.unwrap_or_default(),
             clock::format_utc(updated),

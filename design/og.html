@@ -1,0 +1,86 @@
+<!doctype html>
+<!-- The share image, public/og.png. `just og` draws it. The colours are the
+     site's own stylesheet's, so changing one there and redrawing is enough. -->
+<html lang="en" data-theme="vga">
+  <head>
+    <meta charset="utf-8" />
+    <title>share image</title>
+    <link rel="stylesheet" href="../style/main.css" />
+    <style>
+      /* main.css asks for the fonts by their address on the site. */
+      @font-face {
+        font-family: "Fira Sans";
+        src: url("../public/fonts/fira-sans-400.woff2");
+        font-weight: 400;
+      }
+      @font-face {
+        font-family: "Fira Sans";
+        src: url("../public/fonts/fira-sans-600.woff2");
+        font-weight: 600;
+      }
+      @font-face {
+        font-family: "VGA";
+        src: url("../public/fonts/vga.woff2");
+      }
+
+      body {
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        gap: 72px;
+        padding-left: 96px;
+        /* Scanlines, over a little of the light the mark gives off. */
+        background:
+          repeating-linear-gradient(to bottom, transparent 0 3px, rgb(0 0 0 / 35%) 3px 4px),
+          radial-gradient(
+            circle at 224px 315px,
+            color-mix(in srgb, var(--accent) 14%, var(--bg)),
+            var(--bg) 560px
+          );
+        font-family: "Fira Sans";
+      }
+
+      /* 16 to a pixel of the font, so every edge is sharp. */
+      .mark {
+        color: var(--accent);
+        font: 256px / 1 "VGA";
+      }
+
+      h1 {
+        margin: 0;
+        color: var(--bright);
+        font-size: 104px;
+        font-weight: 600;
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+      }
+
+      p {
+        margin: 20px 0 0;
+        max-width: 620px;
+        font-size: 30px;
+        line-height: 1.4;
+      }
+
+      .address {
+        margin-top: 32px;
+        color: var(--link);
+        font: 32px / 1 "VGA";
+      }
+
+      .address span {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="mark">t_</div>
+    <div>
+      <h1>takashialpha</h1>
+      <p>systems software, terminals, linux, and the infrastructure under it all.</p>
+      <p class="address"><span>$</span> takashialpha.com</p>
+    </div>
+  </body>
+</html>

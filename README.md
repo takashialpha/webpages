@@ -6,7 +6,7 @@
 
 My personal site, live at **[takashialpha.com](https://takashialpha.com)**. It opens on a front page, and from there into a tty at `/tty`: a login banner, and everything after that is typed. Rust on [Leptos](https://github.com/leptos-rs/leptos) and [Axum](https://github.com/tokio-rs/axum), rendered on the server and hydrated in the browser.
 
-The pages are listed once, in the app's route table. The server serves exactly those and the sitemap lists exactly those. They are built as Leptos islands: every page is the server's markup, and only the terminal runs in the browser, so it is the whole wasm bundle. `exit` in the tty goes back to the front page.
+The pages are listed once, in the app's route table. The server serves exactly those and the sitemap lists exactly those. They are built as Leptos islands: every page is the server's markup, and only the terminal runs in the browser, so it is the whole wasm bundle and `/tty` is the only page that loads it. `exit` in the tty goes back to the front page.
 
 Why any of it works the way it does is in the code, next to the thing it explains. This file is what the site does and how to run it.
 
@@ -16,7 +16,9 @@ Why any of it works the way it does is in the code, next to the thing it explain
 
 The line editor answers the readline bindings you would expect: `ctrl-c` abandons the line, `ctrl-l` clears the screen and keeps what you were typing, `ctrl-d` leaves the terminal on an empty line, `ctrl-a`, `ctrl-e`, `ctrl-u` and `ctrl-k` move to the ends and cut to them. `ctrl-w` and `ctrl-n` are missing because browsers keep those for themselves. Tab completes command names, paths and options, and offers only what would actually work: `cd` is given directories, a command that takes no operands is given nothing. On a touch device a row of tab, up and down keys sits under the screen, since a phone keyboard has none of them.
 
-`date` and `server` answer with the server's clock rather than the browser's, so a skewed laptop still shows the right time. `server` lists what runs at takashialpha.com and how long each has been up, from the list in `src/status.rs`, where each service also says how it is checked; a status page will read the same list.
+`date` and `server` answer with the server's clock rather than the browser's, so a skewed laptop still shows the right time. `server` lists what runs at takashialpha.com and how long each has been up, from the list in `src/status.rs`, where each service also says how it is checked; the status page reads the same list.
+
+The login banner ends the way ssh's does, with the time and your public address. The address is the one Cloudflare passes along in `CF-Connecting-IP`; it is put on your page and kept nowhere, and without that header, as in a local run, the line is left out.
 
 **A home directory.** Everything the site says lives in `content/` as plain text.
 
@@ -26,7 +28,7 @@ The line editor answers the readline bindings you would expect: `ctrl-c` abandon
 └── README.md    the GitHub profile's README
 ```
 
-`README.md` is the [profile README](https://github.com/takashialpha/takashialpha) trimmed down for a console: no HTML, images or emoji, one paragraph to a line so it wraps to the screen, and bare URLs, which the terminal makes clickable. `content/intro.txt` is the paragraph the front page opens on and the meta description. `src/fs.rs` maps the files into the tree that `ls`, `cat`, `cd` and completion all walk, so adding a section is a new file and one line in `ROOT`, never a new command. There is no root directory: paths are relative, or start at `~`.
+`README.md` is the [profile README](https://github.com/takashialpha/takashialpha) trimmed down for a console: no HTML, images or emoji, one paragraph to a line so it wraps to the screen, and bare URLs, which the terminal makes clickable. `content/intro.txt` is the paragraph the front page opens on and its meta description. `src/fs.rs` maps the files into the tree that `ls`, `cat`, `cd` and completion all walk, so adding a section is a new file and one line in `ROOT`, never a new command. There is no root directory: paths are relative, or start at `~`.
 
 **Programs.** `~/bin` holds `life`, `snake`, `tetris` and `stars`. Run one by its path, `bin/tetris` or `./bin/tetris`; a bare `tetris` will not do, because there is no `PATH` to find it on. A program takes the whole terminal, draws into a grid of cells, and hands the scrollback back untouched when it exits. `q` or `ctrl-c` leaves, and the terminal answers both itself, so nothing that draws can trap you. Every key a program answers is named in its own status bar.
 
@@ -34,9 +36,9 @@ Typing something that is not a command gets a shell's answer rather than one cat
 
 **Themes.** `theme` lists the palettes, `theme <name>` switches. Programs draw in the sixteen colours a console has and the stylesheet resolves them, so they follow the palette without knowing palettes exist.
 
-**A feed on the front page.** Read off things rather than posted. The GitHub card has the all-time commit count and the stars on the pinned repositories, which the server asks GitHub for every six hours and keeps in memory; the pinned repositories are listed in `src/server/github.rs`, since pins are only in GitHub's GraphQL API, which wants a token. The art card is some ASCII art of mine, read off the server's disk from `ART_PATH` on every render, so editing the file is how it changes. An item with nothing to show is left out rather than shown empty.
+**A feed on the front page.** Read off things rather than posted. The GitHub card has the past year's commit count and the stars on the pinned repositories, which the server asks GitHub for every six hours and keeps in memory; the pinned repositories are listed in `src/server/github.rs`, since pins are only in GitHub's GraphQL API, which wants a token. The art card is some ASCII art of mine, read off the server's disk from `ART_PATH` on every render, so editing the file is how it changes. An item with nothing to show is left out rather than shown empty.
 
-**A status page.** `/status` lists the services, how long each has been up and what it runs, then what the server finds when it checks itself: the site root, the hash file, GitHub. It is also the health check: it answers 503 when a check finds the site broken, it is never cached, and the deploy script's last check is that it answers 200.
+**A status page.** `/status` lists the services, how long each has been up and what it runs, then what the server finds when it checks itself: the site root, the hash file, GitHub. It is also the health check: it answers 503 when a check finds the site broken, it is never cached, and the deploy script's last check is that it answers 200. It asks search engines to leave it out, and the sitemap does.
 
 **A resume.** `/resume` lays it out for a screen and, through the print styles, for paper: its "download pdf" button is the browser's own print dialog, so the PDF is made by the visitor's browser and never by the server. `resume` in the tty prints the same words. Both read `src/resume.rs`, so they cannot disagree.
 
@@ -116,6 +118,7 @@ A workspace: the site at the root, the programs under `bin/`, one crate each, an
 ├── lib/guest/   what they need from the terminal
 ├── content/     everything the site says
 ├── deploy/      unit, deploy script, proxy config
+├── design/      what the icons and the share image are drawn from
 └── src/         the site
 ```
 
@@ -143,7 +146,7 @@ To add one, make a directory under `bin/`; the workspace and `just guests` both 
 
 The page is set in the IBM VGA 8x16 ROM font, what a text mode console actually draws. It comes from the [Ultimate Oldschool PC Font Pack](https://int10h.org/oldschool-pc-fonts/), about 6 KB of woff2 in `public/fonts/`, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) by VileR with the license text beside it.
 
-The cell is 8 wide by 16 tall, so the font is only crisp at multiples of 16px and the type scale is pinned to them: 16px on a phone, 32px from 720px up. On a 1280x800 screen that comes out at exactly 80 columns by 25 rows. There is no bold face, because the ROM font has none; a console fakes bold with a bright colour and so does the stylesheet. The favicons and the social card are generated from the same font, so they cannot drift from the page.
+The cell is 8 wide by 16 tall, so the font is only crisp at multiples of 16px and the type scale is pinned to them: 16px on a phone, 32px from 720px up. On a 1280x800 screen that comes out at exactly 80 columns by 25 rows. There is no bold face, because the ROM font has none; a console fakes bold with a bright colour and so does the stylesheet. The favicons and the share image are drawn from the same font. What the colours and the type are for is [DESIGN.md](DESIGN.md).
 
 ## License
 

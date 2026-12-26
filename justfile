@@ -67,6 +67,16 @@ lint target:
 deps:
     cargo shear
 
+# redraw the icons in the accent colour, needs python
+icons:
+    python3 design/icons.py
+
+# redraw the share image from design/og.html, needs chromium
+og:
+    chromium --headless --hide-scrollbars --allow-file-access-from-files \
+        --force-device-scale-factor=1 --window-size=1200,630 \
+        --screenshot=public/og.png design/og.html
+
 # throw away everything built
 clean:
     cargo clean

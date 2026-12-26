@@ -13,6 +13,7 @@ use leptos::context::provide_context;
 use leptos_axum::{LeptosRoutes as _, generate_route_list};
 
 use crate::app::{App, shell};
+use crate::seo::UNLISTED;
 
 use super::logging;
 
@@ -57,12 +58,12 @@ pub fn router(options: LeptosOptions) -> Router {
         .with_state(options)
 }
 
-/// Every page, by its full address.
+/// Every page meant to be found, by its full address.
 fn sitemap<'a>(paths: impl Iterator<Item = &'a str>) -> String {
     let mut xml = String::from(
         r#"<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">"#,
     );
-    for path in paths {
+    for path in paths.filter(|path| !UNLISTED.contains(path)) {
         xml.extend(["<url><loc>", &crate::page_url(path), "</loc></url>"]);
     }
     xml.push_str("</urlset>");

@@ -12,7 +12,7 @@ almost everything i write is rust: low-level code, terminal apps, systems work, 
   https://github.com/takashialpha/audium
 - swagsh: an amazing shell
   https://github.com/takashialpha/swagsh
-- carboxyl: currently maintaining
+- carboxyl: a web browser for the terminal, i'm one of its maintainers
   https://github.com/carboxyl-rs/carboxyl
 - webpages: my site, built with leptos, live at https://takashialpha.com
   https://github.com/takashialpha/webpages

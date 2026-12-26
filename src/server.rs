@@ -9,6 +9,7 @@ pub mod github;
 mod logging;
 mod routes;
 mod shutdown;
+pub mod visitor;
 
 use std::process::ExitCode;
 
@@ -89,10 +90,14 @@ pub async fn run() -> ExitCode {
 /// saying it here is to put a cause next to what the visitor sees.
 fn check_assets(options: &leptos::config::LeptosOptions) {
     for finding in diagnosis::assets(options) {
+        // Naming the path is the point: without it, a missing file looks the
+        // same as one that is simply somewhere else.
+        let path = finding.path.unwrap_or_default();
+        let path = path.display();
         match finding.health {
             Health::Ok => {}
-            Health::Degraded => warn!(check = finding.name, "{}", finding.detail),
-            Health::Down => error!(check = finding.name, "{}", finding.detail),
+            Health::Degraded => warn!(check = finding.name, %path, "{}", finding.detail),
+            Health::Down => error!(check = finding.name, %path, "{}", finding.detail),
         }
     }
 }

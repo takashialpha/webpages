@@ -11,7 +11,7 @@
 use leptos::prelude::*;
 
 use super::TextFont;
-use crate::seo::Seo;
+use crate::seo::{Graph, Seo};
 use crate::server::{art, github};
 
 /// Somewhere else at takashialpha.com.
@@ -38,7 +38,8 @@ const PLACES: &[Place] = &[
 #[component]
 pub fn Home() -> impl IntoView {
     view! {
-        <Seo title="takashialpha" path="/"/>
+        <Seo page="systems software in Rust and Linux" description=crate::INTRO path="/"/>
+        <Graph/>
         <TextFont/>
 
         <main class="page home">
@@ -119,7 +120,7 @@ fn github() -> Option<impl IntoView> {
             <div class="stats">
                 <p class="stat">
                     <span class="stat-number">{commits}</span>
-                    <span class="stat-label">"commits, all time"</span>
+                    <span class="stat-label">"commits, past year"</span>
                 </p>
                 <p class="stat">
                     <span class="stat-number">{stars}</span>
@@ -137,11 +138,21 @@ fn art() -> Option<impl IntoView> {
         .ok()
         .flatten()
         .filter(|art| !art.trim().is_empty())?;
+    let cols = art.lines().map(|line| line.chars().count()).max()?;
     Some(view! {
         <article class="item art">
             <h2>"ascii art"</h2>
             <p class="item-note">"some ascii art by me."</p>
-            <pre class="screen-art">{art}</pre>
+            // One picture, not rows of punctuation to be read out. The columns
+            // are what main.css sizes it by, to fit whatever screen it is on.
+            <pre
+                class="screen-art"
+                role="img"
+                aria-label="a picture drawn in text characters"
+                style=format!("--cols: {cols}")
+            >
+                {art}
+            </pre>
         </article>
     })
 }

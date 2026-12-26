@@ -6,7 +6,7 @@
 use leptos::prelude::*;
 
 use super::TextFont;
-use crate::resume::{Entry, PrintButton, RESUME};
+use crate::resume::{Entry, RESUME};
 use crate::seo::Seo;
 
 #[component]
@@ -15,7 +15,12 @@ pub fn Resume() -> impl IntoView {
 
     view! {
         // Also the name a browser gives the PDF.
-        <Seo title="takashialpha resume" path="/resume"/>
+        <Seo
+            page="resume"
+            description="Resume of takashialpha, systems software developer: Rust and Linux \
+                         projects, open-source contributions, skills and current focus."
+            path="/resume"
+        />
         <TextFont/>
 
         <main class="page resume">
@@ -24,7 +29,13 @@ pub fn Resume() -> impl IntoView {
                 <a class="home" href="/">
                     "takashialpha.com"
                 </a>
-                <PrintButton/>
+                // The browser's print dialog, where "save as PDF" is one of the
+                // printers. The print styles in main.css lay the page out for
+                // paper. An attribute rather than an island, which would bring
+                // the whole wasm bundle here for one call.
+                <button class="print" type="button" onclick="window.print()">
+                    "download pdf"
+                </button>
             </nav>
 
             <header>

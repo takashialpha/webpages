@@ -42,6 +42,8 @@
 /* ── palettes ───────────────────────────────────────────────────────────────
    A palette is a `data-theme` value and nothing else, so adding one is a block
    of properties here and a line in theme.rs.
+
+   What each colour is for, and the contrast it has to keep, is DESIGN.md.
    ─────────────────────────────────────────────────────────────────────────── */
 
 :root,
@@ -49,9 +51,13 @@
   --bg: #000000;
   --fg: #aaaaaa;
   --bright: #ffffff;
-  --dim: #555555;
-  --accent: #55ff55;
-  --dir: #5555ff;
+  /* Not the console's own grey, blue and green: the first two are too dark to
+     read on black, and the green glares. A program still gets those, as c8, c12
+     and c10. */
+  --dim: #808080;
+  --line: #555555;
+  --accent: #6fdc8c;
+  --dir: #6a6aff;
   --err: #ff5555;
   --link: #55ffff;
 
@@ -79,7 +85,8 @@
   --bg: #11111b;
   --fg: #cdd6f4;
   --bright: #ffffff;
-  --dim: #6c7086;
+  --dim: #7f849c;
+  --line: #6c7086;
   --accent: #a6e3a1;
   --dir: #89b4fa;
   --err: #f38ba8;
@@ -107,10 +114,11 @@
   --bg: #282828;
   --fg: #ebdbb2;
   --bright: #fbf1c7;
-  --dim: #928374;
+  --dim: #a89984;
+  --line: #928374;
   --accent: #b8bb26;
   --dir: #83a598;
-  --err: #fb4934;
+  --err: #fb5f4d;
   --link: #8ec07c;
 
   --c0: #282828;
@@ -247,6 +255,13 @@ body:has(.tty) {
   overflow-wrap: anywhere;
   /* Blank lines in output still occupy a row. */
   min-height: 1em;
+}
+
+/* The banner's first line. A heading for whoever asks the page what it is; to
+   look at, one more line of the console. */
+h1.line {
+  color: var(--bright);
+  font: inherit;
 }
 
 .gone {
@@ -395,7 +410,9 @@ a:focus-visible,
 /* Holds the input, the text drawn over it, and the cursor. */
 .field {
   position: relative;
-  flex: 1 1 auto;
+  /* Asks for a few cells and grows into the rest. Left to itself it asks for an
+     input's default width, which on a phone squeezes the prompt onto two lines. */
+  flex: 1 1 calc(10 * var(--cell));
   min-width: 0;
   /* The drawn text is as long as the line, so it is cut off here rather than
      running past the edge of the screen. */
@@ -491,7 +508,7 @@ a:focus-visible,
     gap: 1px;
     padding: 6px;
     background: var(--bg);
-    border-top: 1px solid var(--dim);
+    border-top: 1px solid var(--line);
   }
 }
 
@@ -501,7 +518,7 @@ a:focus-visible,
      These are the only things on the page meant to be tapped. */
   min-height: 44px;
   padding: 0;
-  border: 1px solid var(--dim);
+  border: 1px solid var(--line);
   background: transparent;
   color: var(--fg);
   font: inherit;
@@ -630,7 +647,7 @@ a.card:hover {
 
 /* One that does not exist yet stays in the background. */
 .card.soon {
-  border-color: var(--dim);
+  border-color: var(--line);
   color: var(--dim);
 }
 
@@ -662,7 +679,7 @@ a.card:hover {
 
 .item {
   padding: 1.25rem 1.5rem;
-  border: 1px solid var(--dim);
+  border: 1px solid var(--line);
   border-radius: 12px;
 }
 
@@ -717,15 +734,18 @@ a.card:hover {
 
 .item.art {
   padding-inline: 1rem;
+  container-type: inline-size;
 }
 
 /* The art on a lit screen: faint scanlines behind it and the characters
-   glowing a little. One character is one VGA glyph, never scaled to a blur,
-   so a narrow screen scrolls it instead. */
+   glowing a little. At its own size where that fits; on a narrower screen the
+   whole picture shrinks to the width there is, because a blurred picture is
+   still one and half of a sharp one is not. */
 .screen-art {
   margin: 0;
-  padding: 0.75rem;
-  overflow-x: auto;
+  /* Narrow at the sides, so 80 columns fit the page's own column at full size. */
+  padding: 0.75rem 0.375rem;
+  overflow: hidden;
   border-radius: 6px;
   background:
     repeating-linear-gradient(
@@ -736,8 +756,15 @@ a.card:hover {
     color-mix(in srgb, var(--fg) 3%, var(--bg));
   color: var(--bright);
   font-family: "VGA", ui-monospace, monospace;
-  font-size: 16px;
+  /* A glyph is half as wide as it is tall, so the columns there are times half
+     the size is the width. `--cols` is the art's widest line, from home.rs. */
+  font-size: min(16px, calc((100cqi - 0.75rem) / (var(--cols, 80) * 0.5)));
   line-height: 1;
+  /* Glyphs at their true width. Rounded to whole pixels, small ones add up to
+     a line wider than the box. */
+  text-rendering: geometricPrecision;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   text-shadow: 0 0 6px color-mix(in srgb, var(--bright) 55%, transparent);
 }
 
@@ -860,7 +887,7 @@ a.card:hover {
 .resume h2 {
   margin: 0;
   padding-bottom: 0.375rem;
-  border-bottom: 1px solid var(--dim);
+  border-bottom: 1px solid var(--line);
   color: var(--accent);
   font-size: 0.875rem;
   font-weight: 600;
@@ -927,7 +954,8 @@ a.card:hover {
     --bg: #ffffff;
     --fg: #222222;
     --bright: #000000;
-    --dim: #777777;
+    --dim: #666666;
+    --line: #777777;
     --accent: #2e6b4f;
     --link: #2e6b4f;
     background: #ffffff;
@@ -986,7 +1014,7 @@ a.card:hover {
 .status h2 {
   margin: 0;
   padding-bottom: 0.375rem;
-  border-bottom: 1px solid var(--dim);
+  border-bottom: 1px solid var(--line);
   color: var(--accent);
   font-size: 0.875rem;
   font-weight: 600;
@@ -994,8 +1022,8 @@ a.card:hover {
   text-transform: uppercase;
 }
 
-/* Each state is a colour on a dot, and the words beside it say the same, so
-   the colour is never the only way to tell. */
+/* Each state is a colour, on a dot and on the word beside it, so the colour is
+   never the only way to tell. */
 .ok {
   --state: var(--accent);
 }
@@ -1045,7 +1073,7 @@ a.card:hover {
 
 .service {
   padding: 1.25rem 1.5rem;
-  border: 1px solid var(--dim);
+  border: 1px solid var(--line);
   border-radius: 12px;
 }
 
@@ -1095,7 +1123,7 @@ a.card:hover {
 
 .check {
   display: grid;
-  grid-template-columns: auto 9rem 1fr;
+  grid-template-columns: auto 6rem 5rem 1fr;
   align-items: start;
   gap: 0.75rem;
 }
@@ -1109,6 +1137,10 @@ a.card:hover {
   color: var(--bright);
 }
 
+.check-state {
+  color: var(--state);
+}
+
 .check-detail {
   color: var(--fg);
   overflow-wrap: anywhere;
@@ -1116,10 +1148,10 @@ a.card:hover {
 
 @media (max-width: 34rem) {
   .check {
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto 1fr auto;
   }
 
   .check-detail {
-    grid-column: 2;
+    grid-column: 2 / -1;
   }
 }

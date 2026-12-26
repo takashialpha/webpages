@@ -3,8 +3,8 @@
 //! This is the component and the keyboard. What it is made of sits beside it:
 //! `banner.rs` is the login screen, `render.rs` turns output into markup,
 //! `editor.rs` is the line you are typing, and `alt.rs` is the screen a program
-//! takes and the loop that drives it. All three are `Copy` handles or plain functions, so the handlers here
-//! can hold them without ceremony.
+//! takes and the loop that drives it. All of them are `Copy` handles or plain
+//! functions, so the handlers here can hold them without ceremony.
 
 use leptos::ev::KeyboardEvent;
 use leptos::html;
@@ -77,7 +77,12 @@ fn next_frame(work: impl FnOnce() + 'static) {
 /// The terminal, and the one island on the site: everything here runs in the
 /// browser, and everything around it is the server's.
 #[island]
-pub fn Terminal() -> impl IntoView {
+pub fn Terminal(
+    /// The banner's last line, from the page: when this login was and where
+    /// from, which only the server can say. Children, because an island leaves
+    /// those as the server rendered them and needs no copy of its own.
+    children: Children,
+) -> impl IntoView {
     let session = RwSignal::new(Session::new());
     let scrollback = RwSignal::new(Vec::<Entry>::new());
     // `clear` takes the banner with it, the way clearing a real screen would.
@@ -443,7 +448,7 @@ pub fn Terminal() -> impl IntoView {
                 aria-live="polite"
             >
                 <div class:gone=move || !banner.get()>
-                    <Banner/>
+                    <Banner>{children()}</Banner>
                 </div>
                 {move || {
                     scrollback

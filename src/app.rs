@@ -42,10 +42,9 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 <meta name="theme-color" content="#000000"/>
                 <AutoReload options=options.clone()/>
                 // Looks the hashed stylesheet name up in `hash.txt`, so the
-                // href cannot be written out. Before the hydration scripts, so
-                // the CSS request goes out first.
-                <HashedStylesheet options=options.clone() id="leptos"/>
-                <HydrationScripts options islands=true/>
+                // href cannot be written out. The wasm bundle is not here: only
+                // the tty needs it, so only the tty asks for it. See pages/tty.rs.
+                <HashedStylesheet options id="leptos"/>
                 <MetaTags/>
             </head>
             <body>

@@ -7,10 +7,6 @@
 //! The PDF is the visitor's browser printing the page, with the print styles in
 //! main.css. Nothing here makes one: a request costs what any page does.
 
-mod print;
-
-pub use print::PrintButton;
-
 /// A place to find someone or something, shown as `label` and pointing at
 /// `href`.
 pub struct Link {
@@ -73,7 +69,7 @@ pub const RESUME: Resume = Resume {
         },
         Entry {
             name: "carboxyl",
-            summary: "Rust project; current maintainer.",
+            summary: "Web browser for the terminal, built on Servo; one of its maintainers.",
             href: Some("https://github.com/carboxyl-rs/carboxyl"),
         },
         Entry {
