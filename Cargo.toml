@@ -20,7 +20,7 @@ edition = "2024"
 # this to the new stable whenever the channel moves. It is here so an old
 # toolchain fails with a clear message instead of a syntax error on a feature
 # it does not have.
-rust-version = "1.100"
+rust-version = "1.101"
 authors = ["takashialpha <dev@takashialpha.com>"]
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/takashialpha/webpages"
@@ -96,7 +96,9 @@ tracing = { version = "0", optional = true }
 # client, since it runs on its own thread, and rustls with its bundled roots,
 # so nothing depends on the box's certificate store. No gzip: the answer is a
 # few hundred bytes.
-ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
+ureq = { version = "3", default-features = false, features = [
+  "rustls",
+], optional = true }
 serde_json = { version = "1", optional = true }
 # `ansi` implies `fmt`, which implies `registry` and `std`.
 tracing-subscriber = { version = "0", default-features = false, features = [
