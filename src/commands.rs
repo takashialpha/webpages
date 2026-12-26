@@ -19,7 +19,7 @@ use crate::shell::{Command, Line, Output, Session, Span, error};
 use files::{cat, cd, ls, pwd};
 use resume::resume;
 use server::server;
-use system::{clear, date, exit, set_theme, whoami};
+use system::{clear, date, exit, whoami};
 
 /// No `-l`: its columns are mode, owner, group and mtime, and this tree has
 /// none of them.
@@ -114,18 +114,6 @@ pub const COMMANDS: &[Command] = &[
         summary: "what runs here, and how long it has been up",
         spec: Spec::NONE,
         run: server,
-    },
-    Command {
-        name: "theme",
-        summary: "switch the palette",
-        spec: Spec {
-            flags: &[],
-            min: 0,
-            max: Some(1),
-            operand: "name",
-            completes: Completes::Nothing,
-        },
-        run: set_theme,
     },
     Command {
         name: "exit",

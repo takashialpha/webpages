@@ -4,8 +4,7 @@
 //! alone; this is the other, thrown away when the program exits.
 //!
 //! Colours are indices into the sixteen a console has. The stylesheet turns
-//! them into actual colours, so a program follows `theme` without knowing
-//! themes exist.
+//! them into actual colours, so a program never has to know what they are.
 
 /// The sixteen colours a terminal has. Not public: a program says which one it
 /// wants by number, through `tty::put`, and never names these.

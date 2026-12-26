@@ -34,8 +34,6 @@ The login banner ends the way ssh's does, with the time and your public address.
 
 Typing something that is not a command gets a shell's answer rather than one catch-all message: `Is a directory`, `Is a file`, `No such file or directory` for a path that is not there, `command not found` for a bare word, each with the command that would have worked under it.
 
-**Themes.** `theme` lists the palettes, `theme <name>` switches. Programs draw in the sixteen colours a console has and the stylesheet resolves them, so they follow the palette without knowing palettes exist.
-
 **A feed on the front page.** Read off things rather than posted. The GitHub card has the past year's commit count and the stars on the pinned repositories, which the server asks GitHub for every six hours and keeps in memory; the pinned repositories are listed in `src/server/github.rs`, since pins are only in GitHub's GraphQL API, which wants a token. The art card is some ASCII art of mine, read off the server's disk from `ART_PATH` on every render, so editing the file is how it changes. An item with nothing to show is left out rather than shown empty.
 
 **A status page.** `/status` lists the services, how long each has been up and what it runs, then what the server finds when it checks itself: the site root, the hash file, GitHub. It is also the health check: it answers 503 when a check finds the site broken, it is never cached, and the deploy script's last check is that it answers 200. It asks search engines to leave it out, and the sitemap does.

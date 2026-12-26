@@ -10,7 +10,7 @@
    this, because asking for a weight the font does not have gets you a smeared
    synthetic one.
 
-   Both share the palettes, so `theme` in the tty recolours the pages too.
+   Both take their colours from the one palette below.
    ─────────────────────────────────────────────────────────────────────────── */
 
 /* Two weights, Latin only: everything here is English, and each extra face is
@@ -39,15 +39,11 @@
   font-display: swap;
 }
 
-/* ── palettes ───────────────────────────────────────────────────────────────
-   A palette is a `data-theme` value and nothing else, so adding one is a block
-   of properties here and a line in theme.rs.
-
+/* ── palette ────────────────────────────────────────────────────────────────
    What each colour is for, and the contrast it has to keep, is DESIGN.md.
    ─────────────────────────────────────────────────────────────────────────── */
 
-:root,
-:root[data-theme="vga"] {
+:root {
   --bg: #000000;
   --fg: #aaaaaa;
   --bright: #ffffff;
@@ -79,64 +75,6 @@
   --c13: #ff55ff;
   --c14: #55ffff;
   --c15: #ffffff;
-}
-
-:root[data-theme="mocha"] {
-  --bg: #11111b;
-  --fg: #cdd6f4;
-  --bright: #ffffff;
-  --dim: #7f849c;
-  --line: #6c7086;
-  --accent: #a6e3a1;
-  --dir: #89b4fa;
-  --err: #f38ba8;
-  --link: #94e2d5;
-
-  --c0: #45475a;
-  --c1: #f38ba8;
-  --c2: #a6e3a1;
-  --c3: #f9e2af;
-  --c4: #89b4fa;
-  --c5: #f5c2e7;
-  --c6: #94e2d5;
-  --c7: #bac2de;
-  --c8: #585b70;
-  --c9: #f38ba8;
-  --c10: #a6e3a1;
-  --c11: #f9e2af;
-  --c12: #89b4fa;
-  --c13: #f5c2e7;
-  --c14: #94e2d5;
-  --c15: #a6adc8;
-}
-
-:root[data-theme="gruvbox"] {
-  --bg: #282828;
-  --fg: #ebdbb2;
-  --bright: #fbf1c7;
-  --dim: #a89984;
-  --line: #928374;
-  --accent: #b8bb26;
-  --dir: #83a598;
-  --err: #fb5f4d;
-  --link: #8ec07c;
-
-  --c0: #282828;
-  --c1: #cc241d;
-  --c2: #98971a;
-  --c3: #d79921;
-  --c4: #458588;
-  --c5: #b16286;
-  --c6: #689d6a;
-  --c7: #a89984;
-  --c8: #928374;
-  --c9: #fb4934;
-  --c10: #b8bb26;
-  --c11: #fabd2f;
-  --c12: #83a598;
-  --c13: #d3869b;
-  --c14: #8ec07c;
-  --c15: #ebdbb2;
 }
 
 /* ── frame ──────────────────────────────────────────────────────────────── */
@@ -938,17 +876,15 @@ a.card:hover {
   padding-left: 1.25rem;
 }
 
-/* Paper: black on white whatever the palette, no screen furniture, and each
+/* Paper: black on white, no screen furniture, and each
    section kept whole where a page allows it. */
 @media print {
   @page {
     margin: 16mm 18mm;
   }
 
-  /* With the attribute, to outrank the palettes: a page margin is painted in
-     the root's background, and it has to be paper too. */
-  :root,
-  :root[data-theme] {
+  /* The root's background too: a page margin is painted in it. */
+  :root {
     /* Dark would have the margins painted the dark canvas colour. */
     color-scheme: light;
     --bg: #ffffff;

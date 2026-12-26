@@ -6,7 +6,7 @@ use leptos_router::components::{Route, Router, Routes};
 use leptos_router::path;
 
 use crate::pages::{Home, NotFound, Resume, Status, Tty};
-use crate::{clock, theme, uname};
+use crate::{clock, uname};
 
 #[must_use]
 pub fn shell(options: LeptosOptions) -> impl IntoView {
@@ -25,7 +25,6 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
             // consulting its own. See clock.rs.
             data-time=clock::now_millis().to_string()
             data-uptime=clock::uptime_secs().to_string()
-            data-theme=theme::DEFAULT
         >
             <head>
                 <meta charset="utf-8"/>

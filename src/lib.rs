@@ -31,7 +31,6 @@ pub mod server;
 pub mod shell;
 pub mod status;
 pub mod terminal;
-pub mod theme;
 pub mod viewport;
 pub mod wasi;
 

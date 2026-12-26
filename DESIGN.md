@@ -4,9 +4,9 @@ The rules the site is drawn by. The values are in `style/main.css`; this says wh
 
 ## Colour
 
-A colour means one thing everywhere. Each palette (`vga`, `mocha`, `gruvbox`, and paper for the printed resume) gives its own value for each name.
+A colour means one thing everywhere. There is one palette, and paper gives its own values for the printed resume.
 
-| name | means | in `vga` |
+| name | means | which is |
 | --- | --- | --- |
 | `--bg` | the background | black |
 | `--fg` | text | light grey |
@@ -21,13 +21,13 @@ A colour means one thing everywhere. Each palette (`vga`, `mocha`, `gruvbox`, an
 
 The numbered colours belong to the programs. A page borrows two: `--c11` for "degraded", and `--c12` for the big numbers on the front page.
 
-The icon and the share image are drawn from these too, in the default palette: the mark is `--accent` on `--bg`. There is no colour that is only theirs.
+The icon and the share image are drawn from these too: the mark is `--accent` on `--bg`. There is no colour that is only theirs.
 
 The accent is on every page, so it has to be easy to look at: a soft colour, never a fully saturated one. That is why it is not the console's own green.
 
 ## Contrast
 
-- Text is at least 4.5:1 against the background, in every palette. `--dim` is the one to check, since it is the darkest.
+- Text is at least 4.5:1 against the background, on paper too. `--dim` is the one to check, since it is the darkest.
 - Large text, 24px and up, may go down to 3:1.
 - `--line` is free of this because it never holds words.
 - Colour is never the only sign of anything. A state has a word beside its dot.

@@ -3,7 +3,7 @@
 
 The mark is `t_` as the VGA font has it, 16 pixels square, and every icon is
 that times a whole number, so none of them is ever blurred. The colour is the
-default palette's accent, read out of the stylesheet, so the two cannot differ.
+site's accent, read out of the stylesheet, so the two cannot differ.
 """
 
 import re
@@ -35,7 +35,7 @@ MARK = """
 
 
 def colour(name):
-    """A colour of the default palette, which is the first in the file."""
+    """A colour of the palette. The first in the file: paper has its own, later."""
     css = (ROOT / "style/main.css").read_text()
     return bytes.fromhex(re.search(rf"--{name}: #([0-9a-f]{{6}});", css)[1])
 
