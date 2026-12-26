@@ -163,7 +163,7 @@ pub fn error(text: impl Into<String>) -> Output {
 
 /// One error line, for the errors that carry a second line under them.
 pub fn error_line(text: impl Into<String>) -> Line {
-    vec![Span::new(format!("swagsh: {}", text.into()), "err")]
+    vec![Span::new(format!("tty: {}", text.into()), "err")]
 }
 
 /// A word that could not be run, and the line that says what to do instead.
