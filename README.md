@@ -52,10 +52,10 @@ just check   # what CI runs: fmt, clippy for ssr, hydrate and the programs, unus
 
 One site takes a few builds. `just guests` builds the programs, which compile for a different target, `just songs` fetches the songs audium has to start with, and `just vm` builds the machine; each hashes its filenames and leaves a `hash.txt` in `public/`, and cargo-leptos copies that into the site. Build with `just build` rather than `cargo leptos build` on its own, or `/tty` has nothing to start.
 
-`just vm` compiles a kernel, so it wants a C compiler, `make`, `flex`, `bison` and `bc`, and takes a few minutes the first time; after that only what changed. `just vm filesystem publish` is the quick one after editing `vm/root`. swagsh comes from the `main` branch of its repository, or from a checkout:
+`just vm` compiles a kernel, so it wants a C compiler, `make`, `flex`, `bison` and `bc`, and takes a few minutes the first time; after that only what changed. `just vm filesystem publish` is the quick one after editing `vm/root`. swagsh is fetched from the `main` branch of its repository, so there is nothing else to clone. To try changes of your own to it, say where your checkout is:
 
 ```sh
-SWAGSH=../swagsh just serve
+SWAGSH=/path/to/swagsh just serve
 ```
 
 ## Deploying
@@ -75,7 +75,19 @@ sudo curl -fsSL -o /etc/systemd/system/webpages.service \
 sudo systemctl daemon-reload
 ```
 
-`deploy-webpages` then fetches the latest build, swaps it in, and rolls back if the new release does not serve its own assets. The proxy config is in `deploy/` too.
+`deploy-webpages` then fetches the latest build, swaps it in, and rolls back if the new release does not serve its own assets.
+
+The proxy is [Caddy](https://caddyserver.com), and its config is fetched the same way, checked before it replaces the old one, and loaded without dropping a connection. This is the whole of `/etc/caddy/Caddyfile`: on a machine with other sites, save it under another name and `import` it from there.
+
+```sh
+sudo curl -fsSL -o /etc/caddy/Caddyfile.new \
+  https://raw.githubusercontent.com/takashialpha/webpages/main/deploy/Caddyfile
+sudo caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile.new &&
+  sudo mv /etc/caddy/Caddyfile.new /etc/caddy/Caddyfile &&
+  sudo systemctl reload caddy
+```
+
+The script updates the site and nothing else, so do this again when a file in `deploy/` changes.
 
 To do it by hand, copy the binary, `target/release/hash.txt` and `target/site` to the host, keep `hash.txt` next to the binary, and set:
 
