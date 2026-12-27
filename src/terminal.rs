@@ -441,7 +441,8 @@ pub fn Terminal(
 
             // What was printed, again, for a screen reader: it reads out what is
             // added here, and the rows above are rewritten rather than added to.
-            <div class="unseen" role="log" aria-label="output">
+            // It has no name: Orca would say everything twice, with and without.
+            <div class="unseen" role="log">
                 <For each=move || session.said.get() key=|(id, _)| *id let((_, text))>
                     <p>{text}</p>
                 </For>
