@@ -109,41 +109,56 @@ fn screen_style() -> Option<web_sys::CssStyleDeclaration> {
 #[cfg(not(feature = "hydrate"))]
 pub fn track(_on_change: impl Fn() + 'static) {}
 
+/// What a cell is measured for. A program draws a picture and not a page of
+/// text, so where there is room the stylesheet sets it larger.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Text {
+    Shell,
+    Program,
+}
+
 #[cfg(feature = "hydrate")]
 thread_local! {
-    /// The last cell measured. Probing for one costs a DOM node and a forced
+    /// The last cells measured, by [`Text`]. Probing for one costs a DOM node and a forced
     /// layout, and the frame loop asks once a frame, so the answer is kept
     /// until something that could change it happens: a resize, or the real
     /// font arriving. Both are handled in [`track`].
-    static CELL: std::cell::Cell<Option<(f64, f64)>> = const { std::cell::Cell::new(None) };
+    static CELL: std::cell::Cell<[Option<(f64, f64)>; 2]> =
+        const { std::cell::Cell::new([None; 2]) };
 }
 
-/// Throws the remembered cell away, so the next ask measures again.
+/// Throws the remembered cells away, so the next ask measures again.
 #[cfg(feature = "hydrate")]
 fn forget_cell_size() {
-    CELL.with(|remembered| remembered.set(None));
+    CELL.with(|remembered| remembered.set([None; 2]));
 }
 
 /// How wide and tall one cell is, in pixels. Measured rather than assumed,
 /// because the stylesheet switches size at a breakpoint.
 #[cfg(feature = "hydrate")]
 #[must_use]
-pub fn cell_size() -> (f64, f64) {
-    if let Some(remembered) = CELL.with(std::cell::Cell::get) {
-        return remembered;
+pub fn cell_size(text: Text) -> (f64, f64) {
+    let mut remembered = CELL.with(std::cell::Cell::get);
+    let slot = match text {
+        Text::Shell => &mut remembered[0],
+        Text::Program => &mut remembered[1],
+    };
+    if let Some(cell) = *slot {
+        return cell;
     }
-    let cell = measure_cell();
+    let cell = measure_cell(text);
     // A zero means the page was not ready to be measured, which is not an
     // answer worth keeping.
     if cell.0 > 0.0 && cell.1 > 0.0 {
-        CELL.with(|remembered| remembered.set(Some(cell)));
+        *slot = Some(cell);
+        CELL.with(|cells| cells.set(remembered));
     }
     cell
 }
 
 /// Puts a run of characters on the page and reads back how much room it took.
 #[cfg(feature = "hydrate")]
-fn measure_cell() -> (f64, f64) {
+fn measure_cell(text: Text) -> (f64, f64) {
     use wasm_bindgen::JsCast as _;
 
     // A run rather than one glyph, so the width divides out whatever rounding
@@ -168,6 +183,9 @@ fn measure_cell() -> (f64, f64) {
         "style",
         "position:absolute;visibility:hidden;white-space:pre;top:0;left:0",
     );
+    if text == Text::Program {
+        let _ = probe.set_attribute("class", "picture");
+    }
     if body.append_child(&probe).is_err() {
         return (0.0, 0.0);
     }
@@ -184,6 +202,6 @@ fn measure_cell() -> (f64, f64) {
 /// The server draws no cells.
 #[cfg(not(feature = "hydrate"))]
 #[must_use]
-pub const fn cell_size() -> (f64, f64) {
+pub const fn cell_size(_text: Text) -> (f64, f64) {
     (0.0, 0.0)
 }

@@ -22,6 +22,8 @@ vgabios_sha256=a4bc0d80cc3ca028c73dafa8fee396b8d054ce87ebd8abfbd31b06b437607880
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$root/target/vm
 out=$root/public/vm
+# From where this was called, before going anywhere else.
+[ -z "${SWAGSH:-}" ] || SWAGSH=$(cd "$SWAGSH" && pwd)
 mkdir -p "$work/dl"
 cd "$work"
 

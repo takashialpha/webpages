@@ -117,7 +117,9 @@ html:has(.tty) body {
 body:has(.tty) {
   /* One face is shipped, so the generic stack is the whole fallback. */
   font-family: "VGA", ui-monospace, monospace;
-  /* One cell. Also the floor below which ios zooms a focused input. */
+  /* One cell, a pixel of the font to a pixel of the screen, which is about the
+     size a terminal is anyway. Also the floor below which ios zooms a focused
+     input. */
   font-size: 16px;
   /* The cell, as an exact number of pixels. Not `ch`: that comes from a metric
      the woff2 conversion rounded, and reads 15.9998px where every glyph really
@@ -130,11 +132,11 @@ body:has(.tty) {
   -webkit-text-size-adjust: 100%;
 }
 
+/* A program draws a picture made for a screen 80 or so cells wide, so where
+   there is room it is doubled, the way a console doubles its font on a hidpi
+   screen. Nothing between: the bitmap only divides by 16. */
 @media (min-width: 720px) {
-  body:has(.tty) {
-    /* Doubled, the way a console doubles its font on a hidpi screen. A 16px
-       cell lands 78 to 84 columns on a desktop, which is the width a real
-       console runs at. 20px would be blurry: the bitmap only divides by 16. */
+  .picture {
     font-size: 32px;
     --cell: 16px;
   }

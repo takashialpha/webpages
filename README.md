@@ -137,7 +137,7 @@ To add one, make a directory under `bin/`, which the workspace and `just guests`
 
 The terminal is set in the IBM VGA 8x16 ROM font, what a text mode console actually draws. It comes from the [Ultimate Oldschool PC Font Pack](https://int10h.org/oldschool-pc-fonts/), about 6 KB of woff2 in `public/fonts/`, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) by VileR with the license text beside it. This copy has a few characters the ROM never had, for swagsh's logo and prompt: `design/vga.py` draws them and `just font` adds them. The fonts are cached for a month by address, so a changed one gets a new name.
 
-The cell is 8 wide by 16 tall, so the font is only crisp at multiples of 16px and the type scale is pinned to them: 16px on a phone, 32px from 720px up. On a 1280x800 screen that comes out at exactly 80 columns by 25 rows. There is no bold face, because the ROM font has none; a console fakes bold with a bright colour and so does the stylesheet. The favicons and the share image are drawn from the same font. What the colours and the type are for is [DESIGN.md](DESIGN.md).
+The cell is 8 wide by 16 tall, so the font is only crisp at multiples of 16px and the type scale is pinned to them: 16px for the shell, which is about the size a terminal is anyway, and 32px for the programs in `bin/` from 720px up, since what they draw is a picture. There is no bold face, because the ROM font has none; a console fakes bold with a bright colour and so does the stylesheet. The favicons and the share image are drawn from the same font. What the colours and the type are for is [DESIGN.md](DESIGN.md).
 
 ## License
 

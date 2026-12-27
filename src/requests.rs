@@ -18,6 +18,10 @@ use crate::program;
 /// Ends an answer: end of transmission, which text has no use for.
 const END: char = '\x04';
 
+/// Text is no wider than this, however wide the screen: past it, the eye loses
+/// its place on the way back to the next line.
+const WIDEST: usize = 80;
+
 /// What the page knows that a request may be about.
 #[derive(Clone)]
 pub struct Facts {
@@ -56,6 +60,7 @@ impl Request {
     }
 
     pub fn answer(&self, facts: &Facts, cols: usize) -> Reply {
+        let cols = cols.min(WIDEST);
         match self.name.as_str() {
             "login" => Reply::Said(facts.login.clone().unwrap_or_default()),
             "resume" => Reply::Said(resume::resume(cols)),

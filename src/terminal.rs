@@ -19,7 +19,7 @@ use session::{Session, Stage};
 use crate::console::Run;
 use crate::keys::Press;
 use crate::requests::Facts;
-use crate::viewport::cell_size;
+use crate::viewport::{Text, cell_size};
 
 /// What sits in the input when nothing is being typed. A phone's keyboard does
 /// not say that backspace was pressed, only that a character is gone, so there
@@ -124,7 +124,7 @@ pub fn Terminal(
     // A program takes the whole screen; this is the screen it takes and the
     // loop that drives it. See alt.rs.
     let alt = Alt::new(move || {
-        let (width, height) = cell_size();
+        let (width, height) = cell_size(Text::Program);
         frame_ref.get_untracked().map_or((80, 24), |frame| {
             (
                 fits(f64::from(frame.client_width()), width, 1),
@@ -317,7 +317,7 @@ pub fn Terminal(
 
             <div node_ref=frame_ref class="frame">
                 <Show when=move || alt.showing()>
-                    <div class="alt" aria-hidden="true">
+                    <div class="alt picture" aria-hidden="true">
                         {move || {
                             alt.rows()
                                 .into_iter()

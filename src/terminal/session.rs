@@ -13,7 +13,7 @@ use crate::console::{Console, Run};
 use crate::machine::{Line, Machine};
 use crate::program::{self, Opened};
 use crate::requests::{Facts, Reply, Request};
-use crate::viewport::cell_size;
+use crate::viewport::{Text, cell_size};
 
 /// How far along the machine is.
 #[derive(Clone, PartialEq, Eq)]
@@ -192,7 +192,7 @@ impl Session {
         let Some(screen) = self.screen.get_untracked() else {
             return;
         };
-        let (top, (_, height)) = (screen.scroll_top(), cell_size());
+        let (top, (_, height)) = (screen.scroll_top(), cell_size(Text::Shell));
         // Its own doing, and by now perhaps not even the bottom any more.
         if top == self.put.get_value() || height <= 0.0 {
             return;
@@ -237,7 +237,7 @@ impl Session {
         let Some(screen) = self.screen.get_untracked() else {
             return;
         };
-        let (width, height) = cell_size();
+        let (width, height) = cell_size(Text::Shell);
         let cells = |span: i32, cell: f64| {
             u16::try_from(super::fits(f64::from(span), cell, 1)).unwrap_or(u16::MAX)
         };

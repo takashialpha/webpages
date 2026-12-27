@@ -1,7 +1,9 @@
 //! What the front page says about GitHub, asked of GitHub a few times a day:
 //! the past year's commit count and the stars on the pinned repositories.
 //!
-//! Both are asked for without a token. The commit search counts what an author
+//! Both are asked for without a token, and both as searches: those are limited
+//! by the minute, where everything else shares sixty calls an hour that a few
+//! restarts would use up. The commit search counts what an author
 //! has on the default branches of public repositories. Pins are not in the
 //! REST API at all, only in GraphQL, which wants a token, so the pinned
 //! repositories are listed here and this list is the one to keep in step with
@@ -30,9 +32,12 @@ const PINNED: &[&str] = &[
 /// graph counts, so it does not start from nothing every January.
 const YEAR: time::Duration = time::Duration::days(365);
 
-/// Often enough for numbers that move a few times a day, and far inside the
-/// limits without a token: ten searches a minute, sixty other calls an hour.
+/// Often enough for numbers that move a few times a day.
 const EVERY: Duration = Duration::from_hours(6);
+
+/// After a round that failed. Soon, because what fails is usually over in a
+/// moment, and the status page says so until one works.
+const AGAIN: Duration = Duration::from_mins(5);
 
 /// The numbers, and how asking for them last went.
 #[derive(Clone, Default)]
@@ -62,18 +67,19 @@ pub fn stats() -> Stats {
     )
 }
 
-/// Asks now, then every [`EVERY`], for as long as the server runs.
+/// Asks now, then every [`EVERY`], or [`AGAIN`] after a failure, for as long as
+/// the server runs.
 pub fn keep_counting() {
     tokio::spawn(async {
-        let mut every = tokio::time::interval(EVERY);
         loop {
-            every.tick().await;
             // Blocking, so on a thread of its own rather than the runtime's.
             let round = tokio::task::spawn_blocking(ask)
                 .await
                 .map_err(|error| error.to_string())
                 .and_then(|asked| asked.map_err(|error| error.to_string()));
+            let wait = if round.is_ok() { EVERY } else { AGAIN };
             record(round);
+            tokio::time::sleep(wait).await;
         }
     });
 }
@@ -99,34 +105,49 @@ fn record(round: Result<(u64, u64), String>) {
     }
 }
 
-/// One round: the commit count, then each pinned repository's stars. All of
+/// One round: the commit count, then the pinned repositories' stars. All of
 /// it or none, so the two numbers are always from the same moment.
 fn ask() -> Result<(u64, u64), Box<dyn Error + Send + Sync>> {
     let agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(10)))
         .build()
         .new_agent();
-    let get = |path: &str, field: &str| -> Result<u64, Box<dyn Error + Send + Sync>> {
+    let search = |query: &str| -> Result<Value, Box<dyn Error + Send + Sync>> {
         let body = agent
-            .get(format!("{API}{path}"))
+            .get(format!("{API}/search/{query}"))
             .header("Accept", "application/vnd.github+json")
             .call()?
             .body_mut()
             .read_to_string()?;
-        serde_json::from_str::<Value>(&body)?
-            .get(field)
-            .and_then(Value::as_u64)
-            .ok_or_else(|| format!("no {field} in the answer for {path}").into())
+        Ok(serde_json::from_str(&body)?)
     };
 
     let since = (time::OffsetDateTime::now_utc() - YEAR).date();
-    let commits = get(
-        &format!("/search/commits?q=author:takashialpha+author-date:{since}..*&per_page=1"),
-        "total_count",
-    )?;
-    let mut stars = 0;
-    for repo in PINNED {
-        stars += get(&format!("/repos/{repo}"), "stargazers_count")?;
+    let commits = search(&format!(
+        "commits?q=author:takashialpha+author-date:{since}..*&per_page=1"
+    ))?
+    .get("total_count")
+    .and_then(Value::as_u64)
+    .ok_or("no commit count in the answer")?;
+
+    let pinned: Vec<String> = PINNED.iter().map(|repo| format!("repo:{repo}")).collect();
+    let found = search(&format!("repositories?q={}", pinned.join("+")))?;
+    let stars: Vec<u64> = found
+        .get("items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|repo| repo.get("stargazers_count")?.as_u64())
+        .collect();
+    // One renamed or made private is simply not found, and the sum would be
+    // short without anybody knowing.
+    if stars.len() != PINNED.len() {
+        return Err(format!(
+            "found {} of {} pinned repositories",
+            stars.len(),
+            PINNED.len()
+        )
+        .into());
     }
-    Ok((commits, stars))
+    Ok((commits, stars.iter().sum()))
 }
