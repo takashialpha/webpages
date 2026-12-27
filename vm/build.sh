@@ -96,7 +96,7 @@ filesystem() {
         echo "file /bin/swagsh $work/swagsh/bin/swagsh 755 0 0"
         # Alpine's links are busybox's list of its own commands.
         find alpine -type l -lname /bin/busybox -printf 'slink /%P /bin/busybox 777 0 0\n'
-        for name in resume server tetris snake life stars; do
+        for name in resume server audium tetris snake life stars; do
             echo "slink /usr/bin/$name /bin/page 777 0 0"
         done
 

@@ -40,6 +40,9 @@ guests=("$TMP"/site/bin/*.wasm)
 # So is the machine the tty runs.
 [ -s "$TMP/site/vm/hash.txt" ] || { echo "archive has no site/vm/hash.txt" >&2; exit 1; }
 
+# And the songs audium has to start with.
+[ -s "$TMP/site/songs/hash.txt" ] || { echo "archive has no site/songs/hash.txt" >&2; exit 1; }
+
 rm -rf "$ROOT/next" "$ROOT/prev"
 mkdir -p "$ROOT/next"
 install -m 0755 "$TMP/webpages" "$ROOT/next/webpages"
@@ -91,6 +94,13 @@ healthy() {
         curl -fsS -o /dev/null "$ORIGIN/vm/$program" \
             || { echo "part of the machine does not resolve: $program" >&2; return 1; }
     done < "$ROOT/current/site/vm/hash.txt"
+
+    # The songs are not worth downloading whole to ask about, so only the start.
+    while read -r song _; do
+        [ -n "$song" ] || continue
+        curl -fsS -r 0-0 -o /dev/null "$ORIGIN$song" \
+            || { echo "song does not resolve: $song" >&2; return 1; }
+    done < "$ROOT/current/site/songs/hash.txt"
 
     # Last, the server's own verdict: the status page answers 503 when one of
     # its checks finds the site broken, and names which.

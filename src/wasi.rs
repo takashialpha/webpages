@@ -5,7 +5,7 @@
 //! has, and `imports.rs` is the operating system it thinks it is talking to.
 //!
 //! A `wasm32-wasip1` binary that prints, reads, asks the time and exits needs
-//! exactly seven WASI calls. Nothing else is stubbed: a missing import fails at
+//! exactly eight WASI calls. Nothing else is stubbed: a missing import fails at
 //! instantiation and names itself, which is where it should be noticed.
 //!
 //! WASI has no screen and no keyboard, so a program that draws uses `tty`:
@@ -15,11 +15,14 @@
 //! tty::put(x, y, ch, fg, bg)  tty::clear()
 //! tty::key() -> i32           // -1 when the queue is empty
 //! ```
+//!
+//! audium also plays songs and keeps them, for which there is `page.rs`.
 
 #![cfg(feature = "hydrate")]
 
 mod host;
 mod imports;
+mod page;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -29,6 +32,9 @@ use wasm_bindgen::prelude::JsValue;
 
 use host::Host;
 
+use crate::jukebox::Jukebox;
+use crate::keys::Press;
+use crate::program::Step;
 use crate::screen::Screen;
 
 /// A guest, instantiated and ready to be driven.
@@ -36,7 +42,14 @@ pub struct Guest {
     host: Rc<RefCell<Host>>,
     start: Option<js_sys::Function>,
     frame: Option<js_sys::Function>,
+    /// Kept so that it goes when the guest does. The imports hold one too, and
+    /// the browser clears those away when it gets round to it, which is no way
+    /// to stop a song.
+    jukebox: Option<Rc<Jukebox>>,
 }
+
+/// What a guest that stopped without saying why gets said about it.
+const TRAPPED: &str = "the program stopped unexpectedly";
 
 /// Fetches and instantiates a guest.
 ///
@@ -48,11 +61,11 @@ pub struct Guest {
     clippy::future_not_send,
     reason = "the browser is single threaded and nothing here crosses a thread"
 )]
-pub async fn open(url: &str) -> Result<Guest, String> {
+pub async fn open(url: &str, jukebox: Option<Rc<Jukebox>>) -> Result<Guest, String> {
     use wasm_bindgen_futures::JsFuture;
 
     let host = Rc::new(RefCell::new(Host::new()));
-    let imports = imports::build(&host);
+    let imports = imports::build(&host, jukebox.as_ref());
 
     let response = JsFuture::from(leptos::prelude::window().fetch_with_str(url))
         .await
@@ -101,7 +114,12 @@ pub async fn open(url: &str) -> Result<Guest, String> {
         return Err(format!("{url}: exports neither `_start` nor `frame`"));
     }
 
-    Ok(Guest { host, start, frame })
+    Ok(Guest {
+        host,
+        start,
+        frame,
+        jukebox,
+    })
 }
 
 /// The message out of a thrown JS value, which is what names a missing import.
@@ -155,23 +173,42 @@ impl Guest {
         result
     }
 
-    /// One frame. Returns whether the guest is finished.
+    /// One frame. A guest says zero to carry on, one when it is finished, and
+    /// anything else when something went wrong.
     ///
     /// Not called `frame`: the trait the terminal drives this through has a
     /// method by that name, and an inherent one would quietly shadow it.
-    pub fn advance(&mut self, screen: &mut Screen, elapsed: f64) -> bool {
+    pub fn advance(&mut self, screen: &mut Screen, elapsed: f64) -> Step {
         let Some(frame) = self.frame.clone() else {
-            return true;
+            return Step::Done;
         };
-        self.lending(screen, || {
-            // Anything but zero means it is done, and so does a trap.
+        let code = self.lending(screen, || {
             frame
                 .call1(&JsValue::NULL, &JsValue::from_f64(elapsed))
-                .map_or(true, |value| value.as_f64().is_none_or(|code| code != 0.0))
-        })
+                .ok()
+                .and_then(|code| code.as_f64())
+        });
+        match code {
+            Some(0.0) => Step::Running,
+            Some(1.0) => Step::Done,
+            _ => Step::Failed(self.last_words()),
+        }
+    }
+
+    /// What a guest printed before it failed, or that it did.
+    fn last_words(&self) -> String {
+        let out = std::mem::take(&mut self.host.borrow_mut().out);
+        let words = String::from_utf8_lossy(&out).trim().to_owned();
+        if words.is_empty() {
+            TRAPPED.to_owned()
+        } else {
+            words
+        }
     }
 
     /// Runs `_start` with the screen lent out, so a guest can set itself up.
+    /// One that could not has the first frame to say so in, and what it prints
+    /// until then is part of that.
     pub fn begin(&mut self, screen: &mut Screen) {
         let Some(start) = self.start.clone() else {
             return;
@@ -179,40 +216,25 @@ impl Guest {
         self.lending(screen, || {
             let _ = start.call0(&JsValue::NULL);
         });
-        self.host.borrow_mut().out.clear();
     }
 
-    /// Queues a keypress, as the bytes a terminal would send.
-    pub fn press(&mut self, key: &str) {
-        let mut host = self.host.borrow_mut();
-        let mut push = |byte: u8| host.keys.push_back(i32::from(byte));
+    /// Queues a keypress, as the bytes a terminal would send. Whether there are
+    /// any: some keys are the browser's.
+    pub fn press(&mut self, press: Press<'_>) -> bool {
+        let Some(bytes) = press.bytes(false) else {
+            return false;
+        };
+        let keys = bytes.bytes().map(i32::from);
+        self.host.borrow_mut().keys.extend(keys);
+        true
+    }
+}
 
-        match key {
-            "Enter" => push(b'\r'),
-            "Backspace" => push(0x7f),
-            "Tab" => push(b'\t'),
-            "Escape" => push(0x1b),
-            // The real escape sequences, so a guest parses what it would
-            // parse in any other terminal.
-            "ArrowUp" | "ArrowDown" | "ArrowRight" | "ArrowLeft" => {
-                push(0x1b);
-                push(b'[');
-                push(match key {
-                    "ArrowUp" => b'A',
-                    "ArrowDown" => b'B',
-                    "ArrowRight" => b'C',
-                    _ => b'D',
-                });
-            }
-            _ => {
-                let mut chars = key.chars();
-                if let (Some(one), None) = (chars.next(), chars.next()) {
-                    let mut bytes = [0; 4];
-                    for byte in one.encode_utf8(&mut bytes).bytes() {
-                        push(byte);
-                    }
-                }
-            }
+/// Nothing goes on playing after the program that was playing it.
+impl Drop for Guest {
+    fn drop(&mut self) {
+        if let Some(jukebox) = &self.jukebox {
+            jukebox.player.stop();
         }
     }
 }

@@ -19,6 +19,9 @@ pub struct Manifest {
 /// The programs in `bin/`, from `just guests`.
 pub static PROGRAMS: Manifest = Manifest::of("bin");
 
+/// The songs audium has to start with, from `just songs`.
+pub static SONGS: Manifest = Manifest::of("songs");
+
 /// The machine swagsh runs on, from `just vm`.
 pub static MACHINE: Manifest = Manifest::of("vm");
 

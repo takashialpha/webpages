@@ -52,8 +52,11 @@ impl Keys {
                 // stops a stray one leaving the `[` of the next arrow to be
                 // read as somebody pressing `[`.
                 (_, 0x1b) => Reading::Escaped,
-                (Reading::Escaped, b'[') => Reading::Bracket,
-                // The letter after `esc [` is the arrow.
+                // What comes after the bracket and before the letter is what
+                // was held down, and an arrow is an arrow without it.
+                (Reading::Escaped, b'[') | (Reading::Bracket, b' '..=b'?') => Reading::Bracket,
+                // The letter at the end is the arrow, or a key no program here
+                // has a use for.
                 (Reading::Bracket, letter) => {
                     self.reading = Reading::Plain;
                     return Some(match letter {
@@ -61,7 +64,7 @@ impl Keys {
                         b'B' => Key::Down,
                         b'C' => Key::Right,
                         b'D' => Key::Left,
-                        other => Key::Byte(other),
+                        _ => continue,
                     });
                 }
                 // Anything else, an escape that led nowhere included.

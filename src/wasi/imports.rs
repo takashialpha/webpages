@@ -1,6 +1,6 @@
 //! The import object: the operating system a guest thinks it has.
 //!
-//! Seven WASI calls, which is all a terminal program reaches for, and a `tty`
+//! Eight WASI calls, which is all a terminal program reaches for, and a `tty`
 //! module for the screen and keyboard WASI has no concept of. Nothing else is
 //! stubbed: a missing import fails at instantiation and names itself, which is
 //! where it should be noticed.
@@ -12,15 +12,18 @@ use wasm_bindgen::closure::Closure;
 use wasm_bindgen::prelude::JsValue;
 
 use super::host::{EBADF, Host, OK, REALTIME, STDERR, STDIN, STDOUT};
+use crate::jukebox::Jukebox;
 
 /// One import, named and installed on a module object.
-fn install(module: &js_sys::Object, name: &str, function: &JsValue) {
+pub fn install(module: &js_sys::Object, name: &str, function: &JsValue) {
     let _ = js_sys::Reflect::set(module, &JsValue::from_str(name), function);
 }
 
 /// The whole import object. Each closure is handed to JS, which holds it as long as the
 /// instance does.
-pub fn build(host: &Rc<RefCell<Host>>) -> js_sys::Object {
+///
+/// With a jukebox comes a `page` module, for the one program that needs it.
+pub fn build(host: &Rc<RefCell<Host>>, jukebox: Option<&Rc<Jukebox>>) -> js_sys::Object {
     let wasi = js_sys::Object::new();
     let tty = js_sys::Object::new();
 
@@ -125,6 +128,14 @@ pub fn build(host: &Rc<RefCell<Host>>) -> js_sys::Object {
         .into_js_value(),
     );
 
+    // There is nobody to yield to, on one thread. The standard library asks
+    // anyway, where it would wait for another.
+    install(
+        &wasi,
+        "sched_yield",
+        &Closure::<dyn FnMut() -> u32>::new(|| OK).into_js_value(),
+    );
+
     // Recorded, not thrown. The guest treats this as never returning and hits
     // its own unreachable, and that trap ends the call. See `Guest::run`.
     let shared = Rc::clone(host);
@@ -193,6 +204,9 @@ pub fn build(host: &Rc<RefCell<Host>>) -> js_sys::Object {
     let imports = js_sys::Object::new();
     install(&imports, "wasi_snapshot_preview1", &wasi.into());
     install(&imports, "tty", &tty.into());
+    if let Some(jukebox) = jukebox {
+        install(&imports, "page", &super::page::build(host, jukebox).into());
+    }
     imports
 }
 

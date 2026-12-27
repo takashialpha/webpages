@@ -35,7 +35,7 @@ The accent is on every page, so it has to be easy to look at: a soft colour, nev
 ## Type
 
 - Pages are set in Fira Sans, 400 and 600.
-- The tty, the numbers and the mark are set in the VGA font, at multiples of 16px, where it is sharp. The exception is the ASCII art, which shrinks to fit a narrow screen.
+- The tty, the numbers and the mark are set in the VGA font, at multiples of 16px, where it is sharp. There are two exceptions: the shell from 720px up is 18px, because it is a lot to read, and the ASCII art shrinks to fit a narrow screen.
 
 ## Words
 

@@ -109,12 +109,12 @@ fn screen_style() -> Option<web_sys::CssStyleDeclaration> {
 #[cfg(not(feature = "hydrate"))]
 pub fn track(_on_change: impl Fn() + 'static) {}
 
-/// What a cell is measured for. A program draws a picture and not a page of
-/// text, so where there is room the stylesheet sets it larger.
+/// What a cell is measured for. A picture is not a page of text, so where there
+/// is room the stylesheet sets it larger.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Text {
     Shell,
-    Program,
+    Picture,
 }
 
 #[cfg(feature = "hydrate")]
@@ -141,7 +141,7 @@ pub fn cell_size(text: Text) -> (f64, f64) {
     let mut remembered = CELL.with(std::cell::Cell::get);
     let slot = match text {
         Text::Shell => &mut remembered[0],
-        Text::Program => &mut remembered[1],
+        Text::Picture => &mut remembered[1],
     };
     if let Some(cell) = *slot {
         return cell;
@@ -183,7 +183,7 @@ fn measure_cell(text: Text) -> (f64, f64) {
         "style",
         "position:absolute;visibility:hidden;white-space:pre;top:0;left:0",
     );
-    if text == Text::Program {
+    if text == Text::Picture {
         let _ = probe.set_attribute("class", "picture");
     }
     if body.append_child(&probe).is_err() {

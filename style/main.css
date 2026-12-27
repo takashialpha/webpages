@@ -117,9 +117,8 @@ html:has(.tty) body {
 body:has(.tty) {
   /* One face is shipped, so the generic stack is the whole fallback. */
   font-family: "VGA", ui-monospace, monospace;
-  /* One cell, a pixel of the font to a pixel of the screen, which is about the
-     size a terminal is anyway. Also the floor below which ios zooms a focused
-     input. */
+  /* One cell, a pixel of the font to a pixel of the screen. Also the floor below
+     which ios zooms a focused input. */
   font-size: 16px;
   /* The cell, as an exact number of pixels. Not `ch`: that comes from a metric
      the woff2 conversion rounded, and reads 15.9998px where every glyph really
@@ -132,13 +131,32 @@ body:has(.tty) {
   -webkit-text-size-adjust: 100%;
 }
 
-/* A program draws a picture made for a screen 80 or so cells wide, so where
-   there is room it is doubled, the way a console doubles its font on a hidpi
-   screen. Nothing between: the bitmap only divides by 16. */
+/* Where there is room, a little larger than the bitmap is. That gives up some
+   sharpness, and on a screen read from further away than a phone it is worth
+   it. Any larger and the strokes of a letter come out visibly uneven.
+
+   A program draws a picture made for a screen 80 or so cells wide, so it is
+   doubled, the way a console doubles its font on a hidpi screen. */
 @media (min-width: 720px) {
+  body:has(.tty) {
+    font-size: 18px;
+    --cell: 9px;
+  }
+
   .picture {
     font-size: 32px;
     --cell: 16px;
+  }
+}
+
+/* The same, for somebody who has told their browser that text should be larger
+   or smaller, in steps that keep a cell a whole number of pixels. */
+@media (min-width: 720px) {
+  @supports (width: round(1rem, 2px)) {
+    body:has(.tty) {
+      font-size: max(16px, round(1.125rem, 2px));
+      --cell: calc(max(16px, round(1.125rem, 2px)) / 2);
+    }
   }
 }
 
@@ -179,7 +197,11 @@ body:has(.tty) {
   /* What is on it can be copied. */
   -webkit-user-select: text;
   user-select: text;
+}
 
+/* Text, whoever printed it. */
+.screen,
+.alt.app {
   /* A shell picks from the sixteen colours without knowing what they are, so
      here they are the site's own, by what each is for. The hardware's red and
      blue are too dark to read on black, and its green glares. */
@@ -214,12 +236,18 @@ body:has(.tty) {
   height: 1em;
 }
 
-/* A character the console font may not have, in a box the size of its cell. */
+/* A character the console font may not have, in a box the size of its cells. */
 .cell {
   display: inline-block;
   height: 1em;
   overflow: hidden;
   vertical-align: top;
+}
+
+/* A block character, drawn as a background. The character is still there, to
+   be copied. See console.rs. */
+.block {
+  -webkit-text-fill-color: transparent;
 }
 
 .under {
@@ -269,8 +297,10 @@ body:has(.tty) {
   color: var(--accent);
 }
 
-/* There for whoever asks the page what it is, and not to look at. */
-.loading.unseen {
+/* There for whoever asks the page what it is or has it read out, and not to
+   look at. */
+.unseen {
+  position: absolute;
   inset: auto;
   width: 1px;
   height: 1px;

@@ -8,7 +8,7 @@ use leptos_axum::ResponseOptions;
 use leptos_meta::Link;
 
 use crate::clock;
-use crate::manifest::{MACHINE, PROGRAMS};
+use crate::manifest::{MACHINE, PROGRAMS, SONGS};
 use crate::seo::Seo;
 use crate::server::visitor;
 use crate::terminal::Terminal;
@@ -28,7 +28,7 @@ pub fn Tty() -> impl IntoView {
             page="swagsh in the browser"
             description="Try swagsh, a Linux shell written in Rust, without installing it: the \
                          real shell on a real Linux, running in your browser, with a resume to \
-                         read and tetris, snake and life to play."
+                         read, songs to listen to and tetris to play."
             path="/tty"
         />
         // The console font, asked for early because nothing here can be
@@ -49,6 +49,7 @@ pub fn Tty() -> impl IntoView {
             login=visitor::login()
             uptime=clock::uptime_secs()
             programs=PROGRAMS.read(&options.site_root)
+            songs=SONGS.read(&options.site_root)
             machine=MACHINE.read(&options.site_root)
         />
     }

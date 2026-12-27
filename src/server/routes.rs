@@ -4,6 +4,8 @@
 //! health check is a page too: `/status`, which answers 503 when it finds the
 //! site broken.
 
+use std::path::Path;
+
 use axum::Router;
 use axum::http::header;
 use axum::middleware::from_fn;
@@ -11,6 +13,7 @@ use axum::routing::get;
 use leptos::config::LeptosOptions;
 use leptos::context::provide_context;
 use leptos_axum::{LeptosRoutes as _, generate_route_list};
+use tower_http::services::ServeDir;
 
 use crate::app::{App, shell};
 use crate::seo::UNLISTED;
@@ -26,7 +29,13 @@ pub fn router(options: LeptosOptions) -> Router {
     let sitemap: &'static str =
         sitemap(pages.iter().map(leptos_axum::AxumRouteListing::path)).leak();
 
+    // On their own because of what the fallback leaves out: it answers a
+    // request for part of a file with all of it. That is how a browser gets to
+    // the middle of a song, and it should not have to fetch the first half.
+    let songs = ServeDir::new(Path::new(&*options.site_root).join("songs"));
+
     Router::new()
+        .nest_service("/songs", songs)
         .route(
             "/sitemap.xml",
             get(move || async move {

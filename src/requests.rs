@@ -13,7 +13,7 @@
 mod resume;
 mod server;
 
-use crate::program;
+use crate::program::{self, Kind};
 
 /// Ends an answer: end of transmission, which text has no use for.
 const END: char = '\x04';
@@ -31,6 +31,8 @@ pub struct Facts {
     pub uptime: i64,
     /// The programs' manifest. See `manifest.rs`.
     pub programs: String,
+    /// The songs' manifest, which is for audium.
+    pub songs: String,
 }
 
 /// One request, on its way to an answer.
@@ -45,7 +47,7 @@ pub enum Reply {
     /// Something to print.
     Said(String),
     /// A program to run first. The answer comes when it is done.
-    Run(String),
+    Run(String, Kind),
     Refused(String),
 }
 
@@ -65,12 +67,11 @@ impl Request {
             "login" => Reply::Said(facts.login.clone().unwrap_or_default()),
             "resume" => Reply::Said(resume::resume(cols)),
             "server" => Reply::Said(server::server(facts.uptime, cols)),
-            name if program::NAMES.contains(&name) => program::url(&facts.programs, name)
-                .map_or_else(
-                    || Reply::Refused(format!("{name}: not in this build of the site")),
-                    Reply::Run,
-                ),
-            name => Reply::Refused(format!("{name}: the page does not know that one")),
+            name => match (program::kind(name), program::url(&facts.programs, name)) {
+                (Some(kind), Some(url)) => Reply::Run(url, kind),
+                (Some(_), None) => Reply::Refused(format!("{name}: not in this build of the site")),
+                (None, _) => Reply::Refused(format!("{name}: the page does not know that one")),
+            },
         }
     }
 

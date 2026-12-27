@@ -6,6 +6,8 @@
 //! Colours are indices into the sixteen a console has. The stylesheet turns
 //! them into actual colours, so a program never has to know what they are.
 
+use unicode_width::UnicodeWidthChar as _;
+
 /// The sixteen colours a terminal has. Not public: a program says which one it
 /// wants by number, through `tty::put`, and never names these.
 const COLORS: usize = 16;
@@ -43,6 +45,20 @@ pub struct Run {
     pub text: String,
     pub fg: u8,
     pub bg: u8,
+    /// How many cells wide this has to be, for a character that may not be in
+    /// the console font. Another font would draw it at its own width and push
+    /// the rest of the row along.
+    pub cells: Option<u8>,
+}
+
+/// How many cells a character needs a box of, or `None` for one that is sure
+/// to fit in one. The line and block characters are what everything here is
+/// drawn with, so they are in the font.
+fn boxed(ch: char) -> Option<u8> {
+    if ch.is_ascii() || matches!(ch, '\u{2500}'..='\u{259f}') {
+        return None;
+    }
+    Some(if ch.width() == Some(2) { 2 } else { 1 })
 }
 
 /// The grid itself.
@@ -113,13 +129,27 @@ impl Screen {
         }
 
         let mut runs: Vec<Run> = Vec::new();
-        for cell in &self.cells[y * self.cols..(y + 1) * self.cols] {
+        let mut cells = self.cells[y * self.cols..(y + 1) * self.cols].iter();
+        while let Some(cell) = cells.next() {
+            let boxed = boxed(cell.ch);
+            if boxed == Some(2) {
+                // It lies over the next one, whatever that is.
+                cells.next();
+            }
             match runs.last_mut() {
-                Some(run) if run.fg == cell.fg && run.bg == cell.bg => run.text.push(cell.ch),
+                Some(run)
+                    if run.fg == cell.fg
+                        && run.bg == cell.bg
+                        && run.cells.is_none()
+                        && boxed.is_none() =>
+                {
+                    run.text.push(cell.ch);
+                }
                 _ => runs.push(Run {
                     text: cell.ch.to_string(),
                     fg: cell.fg,
                     bg: cell.bg,
+                    cells: boxed,
                 }),
             }
         }

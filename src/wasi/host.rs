@@ -68,6 +68,20 @@ impl Host {
         bytes
     }
 
+    /// Text the guest is showing us.
+    pub fn text(&self, ptr: u32, len: u32) -> String {
+        String::from_utf8_lossy(&self.read(ptr, len)).into_owned()
+    }
+
+    /// The same as [`Host::write`], for bytes that are the browser's already. A
+    /// song is a lot to take out of it only to put back.
+    pub fn copy(&self, ptr: u32, bytes: &js_sys::Uint8Array) {
+        let Some(view) = self.view() else { return };
+        if u64::from(ptr) + u64::from(bytes.length()) <= u64::from(view.length()) {
+            view.set(bytes, ptr);
+        }
+    }
+
     pub fn write(&self, ptr: u32, bytes: &[u8]) {
         let Some(view) = self.view() else { return };
         let len = u32::try_from(bytes.len()).unwrap_or(u32::MAX);

@@ -4,6 +4,8 @@
 //! Like [`Alt`], everything here is a signal or a stored value, so a
 //! [`Session`] is `Copy` and every handler can keep one.
 
+use std::time::Duration;
+
 use leptos::html;
 use leptos::prelude::*;
 
@@ -14,6 +16,12 @@ use crate::machine::{Line, Machine};
 use crate::program::{self, Opened};
 use crate::requests::{Facts, Reply, Request};
 use crate::viewport::{Text, cell_size};
+
+/// How long nothing has to be printed for before what was is read out.
+const PAUSE: Duration = Duration::from_millis(250);
+
+/// How many pieces of what was printed are there to be read again.
+const REMEMBERED: usize = 20;
 
 /// How far along the machine is.
 #[derive(Clone, PartialEq, Eq)]
@@ -35,6 +43,15 @@ pub struct Session {
     pub cursor: RwSignal<Option<(u16, u16)>>,
     /// How many lines are off the top, which is how far there is to scroll.
     pub history: RwSignal<usize>,
+
+    /// What has been printed lately, for reading out: a piece for each time
+    /// the machine stopped to think, numbered so that saying the same thing
+    /// twice is two pieces.
+    pub said: RwSignal<Vec<(u32, String)>>,
+    /// How many lines have been printed and not said.
+    unsaid: StoredValue<usize>,
+    /// The wait to see whether there is more coming.
+    pause: StoredValue<Option<TimeoutHandle>>,
 
     console: StoredValue<Console, LocalStorage>,
     machine: StoredValue<Option<Machine>, LocalStorage>,
@@ -60,6 +77,9 @@ impl Session {
             rows: RwSignal::new(Vec::new()),
             cursor: RwSignal::new(None),
             history: RwSignal::new(0),
+            said: RwSignal::new(Vec::new()),
+            unsaid: StoredValue::new(0),
+            pause: StoredValue::new(None),
             console: StoredValue::new_local(Console::new(80, 24)),
             machine: StoredValue::new_local(None),
             listening: StoredValue::new(false),
@@ -136,12 +156,41 @@ impl Session {
             return;
         };
         self.console.update_value(|console| console.write(&printed));
+        self.overheard(&printed);
         self.stage.maybe_update(|stage| {
             let first = *stage != Stage::Running;
             *stage = Stage::Running;
             first
         });
         self.repaint();
+    }
+
+    /// Has what was printed read out, once there is a pause in it. A screen
+    /// reader reads what is new, and a screen of rows that are rewritten in
+    /// place never has anything new on it.
+    fn overheard(self, printed: &[u8]) {
+        let lines = printed.split(|byte| *byte == b'\n').count() - 1;
+        self.unsaid.update_value(|unsaid| *unsaid += lines);
+        if let Some(waiting) = self.pause.get_value() {
+            waiting.clear();
+        }
+        let speak = move || {
+            let lines = self.unsaid.try_update_value(std::mem::take);
+            let said = self
+                .console
+                .try_update_value(|console| console.unsaid(lines.unwrap_or_default()))
+                .unwrap_or_default();
+            if !said.is_empty() {
+                self.said.update(|all| {
+                    let next = all.last().map_or(0, |(id, _)| id + 1);
+                    all.push((next, said));
+                    if all.len() > REMEMBERED {
+                        all.remove(0);
+                    }
+                });
+            }
+        };
+        self.pause.set_value(set_timeout(speak, PAUSE).ok());
     }
 
     /// Rewrites the rows that changed.
@@ -292,11 +341,15 @@ impl Session {
             Reply::Said(text) => self.reply(&request, 0, &text),
             Reply::Refused(problem) => self.reply(&request, 1, &problem),
             // Fetched when it is run, so none of it is loaded until then.
-            Reply::Run(url) => leptos::task::spawn_local(async move {
-                match program::open_guest(&url).await {
+            Reply::Run(url, kind) => leptos::task::spawn_local(async move {
+                let songs = self.facts.with_value(|facts| facts.songs.clone());
+                match program::open_guest(&url, kind, &songs).await {
                     // It draws, so it takes the screen, and the shell waits.
                     Ok(Opened::Draws(program)) => {
-                        self.alt.mount(program, move || self.reply(&request, 0, ""));
+                        self.alt.mount(program, kind, move |outcome| match outcome {
+                            Ok(()) => self.reply(&request, 0, ""),
+                            Err(problem) => self.reply(&request, 1, &problem),
+                        });
                     }
                     Ok(Opened::Printed { code, output }) => self.reply(&request, code, &output),
                     Err(problem) => self.reply(&request, 1, &problem),

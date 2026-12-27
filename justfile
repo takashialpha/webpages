@@ -9,8 +9,8 @@
 default:
     @just --list --unsorted
 
-# build the guests and the machine and then the site
-build: guests vm
+# build the guests, the songs and the machine and then the site
+build: guests songs vm
     cargo leptos build --release
 
 # build the guest programs into public/, which cargo-leptos copies into the site
@@ -19,13 +19,12 @@ guests:
     set -eu
     # Whatever is in bin/, the same list the workspace globs.
     names=$(ls bin)
-    cargo build --profile guest --target wasm32-wasip1 \
-        $(for name in $names; do printf -- '-p %s ' "$name"; done)
+    cargo build --profile guest --target wasm32-wasip1 --workspace --exclude webpages
     # Content-hashed, the way cargo-leptos names the bundle, so a program can
     # be cached forever and a changed one gets a new URL. `hash.txt` is how the
     # server learns the names; see program.rs. Emptied first, or yesterday's
     # hashes pile up in there.
-    rm -rf public/bin public/vm
+    rm -rf public/bin
     mkdir -p public/bin
     : > public/bin/hash.txt
     for name in $names; do
@@ -36,12 +35,16 @@ guests:
         echo "public/bin/$name.$hash.wasm"
     done
 
+# fetch the songs audium has to start with into public/
+songs:
+    ./songs/build.sh
+
 # build the machine swagsh runs on into public/, from $SWAGSH or its repository
 vm *parts:
     ./vm/build.sh {{ parts }}
 
-# build the guests and the machine and serve the site
-serve: guests vm
+# build the guests, the songs and the machine and serve the site
+serve: guests songs vm
     #!/bin/sh
     # Ctrl-C is how a server is stopped, not a failure. It reaches the whole
     # foreground group, so catch it and end quietly rather than let the shell
@@ -89,4 +92,4 @@ og:
 # throw away everything built
 clean:
     cargo clean
-    rm -rf public/bin public/vm
+    rm -rf public/bin public/songs public/vm

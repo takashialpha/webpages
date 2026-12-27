@@ -16,9 +16,11 @@ Why any of it works the way it does is in the code, next to the thing it explain
 
 The visitor is `guest`, with a home directory and busybox for the usual commands: pipes, jobs, completion, history and `vi` all work, because nothing is pretending. The terminal is drawn in the site's own font and colours. It scrolls back, links are links, `ctrl-c` copies if something is selected, and paste is a paste. On a touch device a row of keys sits under the screen for the keys a phone keyboard does not have. `exit` goes back to the front page, and leaving the page is the end of the machine and everything on it.
 
-**What the site adds to it.** `about` is `README.md`, the [profile README](https://github.com/takashialpha/takashialpha) trimmed down for a console. `resume` and `server` print what the `/resume` and `/status` pages know. `tetris`, `snake`, `life` and `stars` are the programs in `bin/`. Those and the login line are answered by the page: `vm/root/bin/page` sends a word down a serial line and `src/requests.rs` answers it, so the resume is still written once and the games are still wasm programs the browser runs itself. A program takes the whole terminal and the shell waits; `q` or `ctrl-c` leaves, and the terminal answers both itself, so nothing that draws can trap you.
+**What the site adds to it.** `about` is `README.md`, the [profile README](https://github.com/takashialpha/takashialpha) trimmed down for a console. `resume` and `server` print what the `/resume` and `/status` pages know. `audium` is the music player, below. `tetris`, `snake`, `life` and `stars` are the programs in `bin/`. Those and the login line are answered by the page: `vm/root/bin/page` sends a word down a serial line and `src/requests.rs` answers it, so the resume is still written once and the games are still wasm programs the browser runs itself. A program takes the whole terminal and the shell waits; in a game `q` or `ctrl-c` leaves, and the terminal answers both itself, so nothing that draws can trap you.
 
 The login banner ends the way ssh's does, with the time and your public address. The address is the one Cloudflare passes along in `CF-Connecting-IP`; it is put on your page and kept nowhere, and without that header, as in a local run, the line is left out.
+
+**audium, with something to play.** `audium` in the tty is [audium](https://github.com/takashialpha/audium), my music player: the same crate its own command is built from, with the browser for a sound card and a disk. It comes with three songs, all in the public domain, and `f` imports the visitor's own. Those are kept in their browser, playlists and edits included, and never sent anywhere. It goes on playing in a tab nobody is looking at. `bin/audium` is the program, `src/jukebox.rs` is what plays and keeps, and `songs/build.sh` is where the three come from.
 
 **A feed on the front page.** Read off things rather than posted. The GitHub card has the past year's commit count and the stars on the pinned repositories, which the server asks GitHub for every six hours and keeps in memory; the pinned repositories are listed in `src/server/github.rs`, since pins are only in GitHub's GraphQL API, which wants a token. The art card is some ASCII art of mine, read off the server's disk from `ART_PATH` on every render, so editing the file is how it changes. An item with nothing to show is left out rather than shown empty.
 
@@ -48,7 +50,7 @@ just check   # what CI runs: fmt, clippy for ssr, hydrate and the programs, unus
 
 `just --list` has the rest. The address comes from `site-addr` in `Cargo.toml`, or `LEPTOS_SITE_ADDR`.
 
-One site takes three builds. `just guests` builds the programs, which compile for a different target, and `just vm` builds the machine; each hashes its filenames and leaves a `hash.txt` in `public/`, and cargo-leptos copies that into the site. Build with `just build` rather than `cargo leptos build` on its own, or `/tty` has nothing to start.
+One site takes a few builds. `just guests` builds the programs, which compile for a different target, `just songs` fetches the songs audium has to start with, and `just vm` builds the machine; each hashes its filenames and leaves a `hash.txt` in `public/`, and cargo-leptos copies that into the site. Build with `just build` rather than `cargo leptos build` on its own, or `/tty` has nothing to start.
 
 `just vm` compiles a kernel, so it wants a C compiler, `make`, `flex`, `bison` and `bc`, and takes a few minutes the first time; after that only what changed. `just vm filesystem publish` is the quick one after editing `vm/root`. swagsh comes from the `main` branch of its repository, or from a checkout:
 
@@ -109,17 +111,18 @@ A workspace: the site at the root, the programs under `bin/`, one crate each, an
 ├── content/     everything the site says
 ├── deploy/      unit, deploy script, proxy config
 ├── design/      what the icons, the share image and the font's extra characters are drawn from
+├── songs/       the songs audium has to start with
 ├── vm/          the machine swagsh runs on
 └── src/         the site
 ```
 
 Every member takes `[workspace.lints]`, so the programs are held to the same rules as the site. `unsafe_code` is denied rather than forbidden there, because a guest has to declare and call its wasm imports; the site forbids it outright at its crate roots. `default-members` is the site alone, so a plain `cargo build` never tries to link a program for the host.
 
-Inside `src/`, a module with enough going on has the rest beside it: `pages.rs` has one module per page, `resume.rs` the resume's words and its print button, `server.rs` the routes, logging and shutdown, `terminal.rs` the visit and the screen a program takes, `requests.rs` what the machine asks of the page, `wasi.rs` the host state and the import object. `machine.rs` puts the emulator together, `console.rs` turns what the shell prints into something to draw, and `keys.rs` turns keys into what a shell reads.
+Inside `src/`, a module with enough going on has the rest beside it: `pages.rs` has one module per page, `resume.rs` the resume's words and its print button, `server.rs` the routes, logging and shutdown, `terminal.rs` the visit and the screen a program takes, `requests.rs` what the machine asks of the page, `wasi.rs` the host state and the import object, `jukebox.rs` the player and the shelf audium has in the page. `machine.rs` puts the emulator together, `console.rs` turns what the shell prints into something to draw, and `keys.rs` turns keys into what a shell reads.
 
 ## Writing a program
 
-A program is a `wasm32-wasip1` binary, fetched when it is run, so none of it is in the bundle until someone asks for it. The browser's own engine runs it against an import object standing in for an operating system: seven WASI calls, which is all a terminal program reaches for, and a `tty` module for what WASI has no concept of.
+A program is a `wasm32-wasip1` binary, fetched when it is run, so none of it is in the bundle until someone asks for it. The browser's own engine runs it against an import object standing in for an operating system: eight WASI calls, which is all a terminal program reaches for, and a `tty` module for what WASI has no concept of.
 
 ```
 tty::cols() -> u32          tty::rows() -> u32
@@ -127,18 +130,18 @@ tty::put(x, y, ch, fg, bg)  tty::clear()
 tty::key() -> i32           // -1 when nothing is waiting
 ```
 
-Export `frame(elapsed: f32) -> i32` to draw one frame at a time, returning non zero to quit. The terminal owns the loop and calls in, because WebAssembly cannot suspend a synchronous call and a program running its own loop would hold the page still. Export only `_start` and it runs to the end when opened, and what it printed is printed.
+Export `frame` to draw one frame at a time, given the milliseconds since the last and returning 0 to carry on, 1 to quit, and anything else when something went wrong, which the shell then prints. The terminal owns the loop and calls in, because WebAssembly cannot suspend a synchronous call and a program running its own loop would hold the page still. Export only `_start` and it runs to the end when opened, and what it printed is printed.
 
 Keys arrive as the bytes a terminal would send, escape sequences included, so an arrow is `esc [ A`. `lib/guest` wraps all of this: the imports, a keyboard that puts those sequences back together, and the chrome the programs draw the same way.
 
-To add one, make a directory under `bin/`, which the workspace and `just guests` both glob, and add its name to `NAMES` in `src/program.rs` and to the machine's commands in `vm/build.sh`. The filenames carry a content hash, so a changed program gets a new URL and can be cached forever; the server reads `hash.txt` once and hands the names to the terminal.
+To add one, make a directory under `bin/`, which the workspace and `just guests` both glob, and add it to `PROGRAMS` in `src/program.rs`, as a picture or as an app, and to the machine's commands in `vm/build.sh`. The filenames carry a content hash, so a changed program gets a new URL and can be cached forever; the server reads `hash.txt` once and hands the names to the terminal.
 
 ## Fonts
 
 The terminal is set in the IBM VGA 8x16 ROM font, what a text mode console actually draws. It comes from the [Ultimate Oldschool PC Font Pack](https://int10h.org/oldschool-pc-fonts/), about 6 KB of woff2 in `public/fonts/`, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) by VileR with the license text beside it. This copy has a few characters the ROM never had, for swagsh's logo and prompt: `design/vga.py` draws them and `just font` adds them. The fonts are cached for a month by address, so a changed one gets a new name.
 
-The cell is 8 wide by 16 tall, so the font is only crisp at multiples of 16px and the type scale is pinned to them: 16px for the shell, which is about the size a terminal is anyway, and 32px for the programs in `bin/` from 720px up, since what they draw is a picture. There is no bold face, because the ROM font has none; a console fakes bold with a bright colour and so does the stylesheet. The favicons and the share image are drawn from the same font. What the colours and the type are for is [DESIGN.md](DESIGN.md).
+The cell is 8 wide by 16 tall, so the font is only perfectly crisp at multiples of 16px: that is the shell on a phone, and from 720px up the games, at 32px. The shell there is 18px, which trades a little sharpness for being easier to read, and it follows a larger or smaller text size set in the browser. Block characters, the logo among them, are drawn as backgrounds and not as type, so they have no seams at any size. There is no bold face, because the ROM font has none; a console fakes bold with a bright colour and so does the stylesheet. The favicons and the share image are drawn from the same font. What the colours and the type are for is [DESIGN.md](DESIGN.md).
 
 ## License
 
-Licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). The machine is other people's work under their own licenses, served with it as `/vm/NOTICE.txt` and kept in [`vm/NOTICE.txt`](vm/NOTICE.txt).
+Licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). The machine is other people's work under their own licenses, served with it as `/vm/NOTICE.txt` and kept in [`vm/NOTICE.txt`](vm/NOTICE.txt). The songs are in the public domain, and `/songs/NOTICE.txt` says whose they were.

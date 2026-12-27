@@ -4,7 +4,9 @@
 //! suspend a synchronous call, so a program running its own loop would hold the
 //! page still until it finished.
 
+use crate::keys::Press;
 use crate::screen::Screen;
+use crate::viewport::Text;
 
 /// What a program does with a frame.
 pub enum Step {
@@ -12,6 +14,8 @@ pub enum Step {
     Running,
     /// Finished. The screen goes back to the shell as it was.
     Done,
+    /// The same, but not because it was meant to be. This is why.
+    Failed(String),
 }
 
 pub trait Program {
@@ -22,14 +26,53 @@ pub trait Program {
     /// at the same speed on any refresh rate.
     fn frame(&mut self, screen: &mut Screen, elapsed: f64) -> Step;
 
-    /// One keypress, named the way a browser names it: one character for an
-    /// ordinary key, or a word like `ArrowLeft`.
-    fn key(&mut self, _key: &str) {}
+    /// One keypress. Whether it is a key a program can be given at all: the
+    /// others are the browser's.
+    fn key(&mut self, _press: Press<'_>) -> bool {
+        false
+    }
+}
+
+/// What sort of thing a program is, which is what the terminal does for it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Draws, on as few cells as the screen will go to. The terminal keeps `q`
+    /// and ctrl-c for itself, so there is always a way out of one, and it
+    /// stands still while nobody is looking.
+    Picture,
+    /// Something to read and type into, set like the shell and given every
+    /// key. It goes on running in a tab nobody is looking at, because somebody
+    /// may well be listening.
+    App,
+}
+
+impl Kind {
+    /// What it is set in.
+    #[must_use]
+    pub const fn text(self) -> Text {
+        match self {
+            Self::Picture => Text::Picture,
+            Self::App => Text::Shell,
+        }
+    }
 }
 
 /// The programs there are. The machine has a command for each, and running one
 /// is what asks the page for it: see `requests.rs`.
-pub const NAMES: &[&str] = &["life", "snake", "stars", "tetris"];
+const PROGRAMS: &[(&str, Kind)] = &[
+    ("audium", Kind::App),
+    ("life", Kind::Picture),
+    ("snake", Kind::Picture),
+    ("stars", Kind::Picture),
+    ("tetris", Kind::Picture),
+];
+
+/// What a program is, or `None` when there is none by that name.
+#[must_use]
+pub fn kind(name: &str) -> Option<Kind> {
+    let (_, kind) = PROGRAMS.iter().find(|(known, _)| *known == name)?;
+    Some(*kind)
+}
 
 /// Where a program's code is, with its content hash in the name.
 ///
@@ -54,7 +97,8 @@ pub enum Opened {
     },
 }
 
-/// Fetches a guest and works out which shape it is.
+/// Fetches a guest and works out which shape it is. An app gets a jukebox,
+/// with `songs`, the ones that come with the site, already in it.
 ///
 /// One that exports `frame` draws, a frame at a time. One that only exports
 /// `_start` runs to the end here, since it takes microseconds.
@@ -67,10 +111,14 @@ pub enum Opened {
     clippy::future_not_send,
     reason = "the browser is single threaded and nothing here crosses a thread"
 )]
-pub async fn open_guest(url: &str) -> Result<Opened, String> {
+pub async fn open_guest(url: &str, kind: Kind, songs: &str) -> Result<Opened, String> {
     use crate::wasi::Finished;
 
-    let mut guest = crate::wasi::open(url).await?;
+    let jukebox = match kind {
+        Kind::App => Some(crate::jukebox::Jukebox::open(songs).await?),
+        Kind::Picture => None,
+    };
+    let mut guest = crate::wasi::open(url, jukebox).await?;
     if guest.draws() {
         return Ok(Opened::Draws(Box::new(guest)));
     }
@@ -87,7 +135,7 @@ pub async fn open_guest(url: &str) -> Result<Opened, String> {
 /// Always.
 #[cfg(not(feature = "hydrate"))]
 #[expect(clippy::unused_async, reason = "matches the client signature")]
-pub async fn open_guest(_url: &str) -> Result<Opened, String> {
+pub async fn open_guest(_url: &str, _kind: Kind, _songs: &str) -> Result<Opened, String> {
     Err("no browser to run a program in".to_owned())
 }
 
@@ -100,14 +148,10 @@ impl Program for crate::wasi::Guest {
     }
 
     fn frame(&mut self, screen: &mut Screen, elapsed: f64) -> Step {
-        if self.advance(screen, elapsed) {
-            Step::Done
-        } else {
-            Step::Running
-        }
+        self.advance(screen, elapsed)
     }
 
-    fn key(&mut self, key: &str) {
-        self.press(key);
+    fn key(&mut self, press: Press<'_>) -> bool {
+        self.press(press)
     }
 }

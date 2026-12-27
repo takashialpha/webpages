@@ -18,8 +18,9 @@ use session::{Session, Stage};
 
 use crate::console::Run;
 use crate::keys::Press;
+use crate::program::Kind;
 use crate::requests::Facts;
-use crate::viewport::{Text, cell_size};
+use crate::viewport::cell_size;
 
 /// What sits in the input when nothing is being typed. A phone's keyboard does
 /// not say that backspace was pressed, only that a character is gone, so there
@@ -114,6 +115,8 @@ pub fn Terminal(
     uptime: i64,
     /// What the programs' files are called. See `manifest.rs`.
     programs: String,
+    /// The songs audium has to start with.
+    songs: String,
     /// What the machine's parts are called.
     machine: String,
 ) -> impl IntoView {
@@ -123,8 +126,8 @@ pub fn Terminal(
 
     // A program takes the whole screen; this is the screen it takes and the
     // loop that drives it. See alt.rs.
-    let alt = Alt::new(move || {
-        let (width, height) = cell_size(Text::Program);
+    let alt = Alt::new(move |kind| {
+        let (width, height) = cell_size(kind.text());
         frame_ref.get_untracked().map_or((80, 24), |frame| {
             (
                 fits(f64::from(frame.client_width()), width, 1),
@@ -136,6 +139,7 @@ pub fn Terminal(
         login,
         uptime,
         programs,
+        songs,
     };
     let session = Session::new(facts, alt, screen_ref);
 
@@ -173,7 +177,7 @@ pub fn Terminal(
     // The ctrl of the key row, held for the one key that comes after it.
     let ctrl = RwSignal::new(false);
 
-    /// Hands a key to a program that has the screen.
+    /// Hands a key to the program that has the screen. Whether it took it.
     ///
     /// The terminal answers `q` and `ctrl-c` itself and never hands them on, so
     /// nothing that draws can trap you: a phone has no ctrl key, and a program
@@ -181,16 +185,21 @@ pub fn Terminal(
     /// Every program offers `q: quit` in its own bar and answers it itself as
     /// well, which is what makes the promise good in any terminal; this is what
     /// makes it good in one that has wedged.
+    ///
+    /// An app gets both. `q` is a letter in the name of a song, and it has
+    /// things to put away before it goes.
     #[expect(
         clippy::items_after_statements,
         reason = "it belongs beside the handlers that call it"
     )]
-    fn play(alt: Alt, key: &str, ctrl: bool) {
-        if key.eq_ignore_ascii_case("q") || (ctrl && key.eq_ignore_ascii_case("c")) {
+    fn play(alt: Alt, kind: Kind, press: Press<'_>) -> bool {
+        let leaves = press.key.eq_ignore_ascii_case("q")
+            || (press.ctrl && press.key.eq_ignore_ascii_case("c"));
+        if kind == Kind::Picture && leaves {
             alt.leave();
-        } else {
-            alt.key(key);
+            return true;
         }
+        alt.key(press)
     }
 
     // One key, from the keyboard or the key row. Whether it was one.
@@ -203,9 +212,8 @@ pub fn Terminal(
             ctrl: press.ctrl || held,
             ..press
         };
-        if alt.is_showing() {
-            play(alt, press.key, press.ctrl);
-            return true;
+        if let Some(kind) = alt.is_showing() {
+            return play(alt, kind, press);
         }
         let bytes = press.bytes(session.application_cursor());
         if let Some(bytes) = &bytes {
@@ -275,7 +283,7 @@ pub fn Terminal(
         event.prevent_default();
         if let Some(text) = pasted(&event)
             && session.is_running()
-            && !alt.is_showing()
+            && alt.is_showing().is_none()
         {
             session.paste(&text);
         }
@@ -316,8 +324,16 @@ pub fn Terminal(
             </header>
 
             <div node_ref=frame_ref class="frame">
-                <Show when=move || alt.showing()>
-                    <div class="alt picture" aria-hidden="true">
+                <Show when=move || alt.showing().is_some()>
+                    <div
+                        class="alt"
+                        class:picture=move || alt.showing() == Some(Kind::Picture)
+                        class:app=move || alt.showing() == Some(Kind::App)
+                        // There is nothing to be read in a picture.
+                        aria-hidden=move || {
+                            (alt.showing() == Some(Kind::Picture)).then_some("true")
+                        }
+                    >
                         {move || {
                             alt.rows()
                                 .into_iter()
@@ -328,13 +344,14 @@ pub fn Terminal(
                                                 row.get()
                                                     .into_iter()
                                                     .map(|run| {
-                                                        view! {
-                                                            <span class=format!(
-                                                                "f{} b{}",
-                                                                run.fg,
-                                                                run.bg,
-                                                            )>{run.text}</span>
-                                                        }
+                                                        let look = format!("f{} b{}", run.fg, run.bg);
+                                                        run_view(Run {
+                                                            text: run.text,
+                                                            class: look,
+                                                            style: String::new(),
+                                                            href: None,
+                                                            cells: run.cells,
+                                                        })
                                                     })
                                                     .collect_view()
                                             }}
@@ -352,7 +369,7 @@ pub fn Terminal(
                 <div
                     node_ref=screen_ref
                     class="screen"
-                    class:stashed=move || alt.showing()
+                    class:stashed=move || alt.showing().is_some()
                     on:scroll=move |_| session.scrolled()
                 >
                     <div style:height=move || format!("calc(100% + {}em)", session.history.get())>
@@ -420,6 +437,14 @@ pub fn Terminal(
                         </div>
                     </div>
                 </div>
+            </div>
+
+            // What was printed, again, for a screen reader: it reads out what is
+            // added here, and the rows above are rewritten rather than added to.
+            <div class="unseen" role="log" aria-label="output">
+                <For each=move || session.said.get() key=|(id, _)| *id let((_, text))>
+                    <p>{text}</p>
+                </For>
             </div>
 
             // Pointerdown with the default prevented, so focus never leaves the

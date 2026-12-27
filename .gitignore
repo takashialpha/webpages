@@ -13,5 +13,8 @@ target/
 # serves them. Build output, not source.
 /public/bin/
 
+# The songs audium has to start with, fetched by songs/build.sh.
+/public/songs/
+
 # The machine swagsh runs on, built from vm/ by just the same way.
 /public/vm/

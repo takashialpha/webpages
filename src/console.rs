@@ -14,6 +14,9 @@ use vt100::{Color, Parser};
 /// How many lines are kept once they are off the top.
 const HISTORY: usize = 2000;
 
+/// The most rows that are read out at once. Past this, nobody is listening.
+const SAID: usize = 200;
+
 /// The colour that means "brighter" is this far along from the one it is
 /// brighter than.
 const BRIGHT: u8 = 8;
@@ -43,6 +46,50 @@ pub struct Run {
     pub cells: Option<u8>,
 }
 
+/// Which quarters of its cell a block character fills: upper right, lower
+/// right, lower left and upper left, the way a clock goes. `None` for any
+/// other character.
+const fn quarters(letter: char) -> Option<[bool; 4]> {
+    let bits: u8 = match letter {
+        '█' => 0b1111,
+        '▀' => 0b1001,
+        '▄' => 0b0110,
+        '▌' => 0b0011,
+        '▐' => 0b1100,
+        '▖' => 0b0010,
+        '▗' => 0b0100,
+        '▘' => 0b0001,
+        '▙' => 0b0111,
+        '▚' => 0b0101,
+        '▛' => 0b1011,
+        '▜' => 0b1101,
+        '▝' => 0b1000,
+        '▞' => 0b1010,
+        '▟' => 0b1110,
+        _ => return None,
+    };
+    Some([
+        bits & 0b1000 != 0,
+        bits & 0b0100 != 0,
+        bits & 0b0010 != 0,
+        bits & 0b0001 != 0,
+    ])
+}
+
+/// A block character as a background, going round the middle of the cell a
+/// quarter at a time. The font has them too, but type is only sharp at its own
+/// size, and at any other what should be one shape comes out as a grid of
+/// blocks with seams between them.
+fn block(quarters: [bool; 4]) -> String {
+    let mut stops = String::new();
+    for (quarter, filled) in (0..).zip(quarters) {
+        let colour = if filled { "currentColor" } else { "#0000" };
+        let comma = if quarter == 0 { "" } else { "," };
+        stops.extend([format!("{comma}{colour} 0 {}%", 25 * (quarter + 1))]);
+    }
+    format!("background-image:conic-gradient({stops});")
+}
+
 /// One cell with something in it, on its way to being part of a [`Run`].
 struct Glyph {
     text: String,
@@ -54,12 +101,16 @@ struct Glyph {
 
 pub struct Console {
     parser: Parser,
+    /// How far down the cursor was when what had been printed was last read
+    /// out, counted from the first line there still is.
+    said: usize,
 }
 
 impl Console {
     pub fn new(cols: u16, rows: u16) -> Self {
         Self {
             parser: Parser::new(some(rows), some(cols), HISTORY),
+            said: 0,
         }
     }
 
@@ -115,6 +166,59 @@ impl Console {
     /// Whether it wants telling what was pasted rather than typed.
     pub fn bracketed_paste(&self) -> bool {
         self.parser.screen().bracketed_paste()
+    }
+
+    /// What has been printed since the last time this was asked, up to the line
+    /// the cursor is on, as plain text to be read out. Empty while a program has
+    /// the whole screen, since what it draws there is not lines.
+    ///
+    /// `newlines` is how many there were in it. Only a guess at how much that
+    /// is, because a prompt goes up and down again to draw itself, so it is for
+    /// when the history is full and where the cursor is says nothing.
+    pub fn unsaid(&mut self, newlines: usize) -> String {
+        if self.parser.screen().alternate_screen() {
+            return String::new();
+        }
+        let at = self.looking_back();
+        self.look_back(0);
+        let above = usize::from(self.parser.screen().cursor_position().0);
+        let history = self.history();
+        let here = history + above;
+        let fresh = if history >= HISTORY {
+            newlines.min(here)
+        } else {
+            // Cleared, if it is further up than it was, and all of it is new.
+            here.checked_sub(self.said).unwrap_or(above)
+        };
+        self.said = here;
+
+        // Upwards from the cursor, off the top of the screen if need be.
+        let mut lines: Vec<String> = Vec::new();
+        for up in 1..=fresh.min(SAID) {
+            let back = up.saturating_sub(above);
+            self.look_back(back);
+            let screen = self.parser.screen();
+            let row = above + back - up;
+            let text = screen.rows(0, screen.size().1.get()).nth(row);
+            // The blocks are pictures, and have terrible names.
+            let text: String = text
+                .unwrap_or_default()
+                .chars()
+                .filter(|letter| !matches!(letter, '\u{2580}'..='\u{259f}'))
+                .collect();
+            // A line too long for the screen is several rows of it.
+            if u16::try_from(row).is_ok_and(|row| screen.row_wrapped(row))
+                && let Some(line) = lines.last_mut()
+            {
+                line.insert_str(0, &text);
+            } else {
+                lines.push(text);
+            }
+        }
+        self.look_back(at);
+        lines.reverse();
+        let lines: Vec<&str> = lines.iter().map(|line| line.trim()).collect();
+        lines.join("\n").trim().to_owned()
     }
 
     /// Every row on the screen, as runs.
@@ -227,10 +331,19 @@ fn runs(glyphs: Vec<Glyph>, links: &[String]) -> Vec<Run> {
             continue;
         }
         open = sure.then_some((glyph.look, glyph.link));
+        let mut class = glyph.look.class();
+        let mut style = glyph.look.style();
+        let mut letters = glyph.text.chars();
+        if let (Some(letter), None) = (letters.next(), letters.next())
+            && let Some(quarters) = quarters(letter)
+        {
+            class.push_str(" block");
+            style.push_str(&block(quarters));
+        }
         runs.push(Run {
             text: glyph.text,
-            class: glyph.look.class(),
-            style: glyph.look.style(),
+            class,
+            style,
             href: glyph.link.and_then(|link| links.get(link).cloned()),
             cells: (!sure).then_some(glyph.cells),
         });
@@ -280,7 +393,7 @@ impl Look {
 
     fn style(self) -> String {
         let mut style = String::new();
-        for (colour, property) in [(self.fg, "color:"), (self.bg, "background:")] {
+        for (colour, property) in [(self.fg, "color:"), (self.bg, "background-color:")] {
             if let Some((r, g, b)) = rgb(colour) {
                 style.extend([property, &format!("#{r:02x}{g:02x}{b:02x};")]);
             }

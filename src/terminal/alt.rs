@@ -9,19 +9,25 @@
 //! terminal's closures can each keep one.
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use leptos::prelude::*;
 
-use crate::program::{Program, Step};
+use crate::keys::Press;
+use crate::program::{Kind, Program, Step};
 use crate::screen::{Run, Screen};
+
+/// How often an app gets a turn in a tab nobody is looking at, where there are
+/// no frames. A browser makes it a second there, whatever is asked for.
+const UNSEEN: Duration = Duration::from_millis(500);
 
 /// How many cells fit. Held rather than taken per call, so the frame loop and
 /// the mount agree.
-type Measure = Rc<dyn Fn() -> (usize, usize)>;
+type Measure = Rc<dyn Fn(Kind) -> (usize, usize)>;
 
 /// What to do once the screen is handed back: whoever asked for the program is
-/// waiting to hear that it is done.
-type Ended = Box<dyn FnOnce()>;
+/// waiting to hear that it is done, or what went wrong.
+type Ended = Box<dyn FnOnce(Result<(), String>)>;
 
 /// The frame loop, kept so it can schedule itself. Shared because it outlives
 /// the call that set it up and has to be reachable from the frame it asked for.
@@ -35,19 +41,23 @@ pub struct Alt {
     screen: StoredValue<Screen, LocalStorage>,
     /// One signal per row, so a frame rewrites only the rows that changed.
     rows: RwSignal<Vec<RwSignal<Vec<Run>>>>,
-    showing: RwSignal<bool>,
+    /// What is running, if anything is.
+    showing: RwSignal<Option<Kind>>,
+    /// What gives an app its turns while the tab is hidden.
+    unseen: StoredValue<Option<IntervalHandle>>,
     tick: StoredValue<Option<Tick>, LocalStorage>,
     measure: StoredValue<Measure, LocalStorage>,
     ended: StoredValue<Option<Ended>, LocalStorage>,
 }
 
 impl Alt {
-    pub fn new(measure: impl Fn() -> (usize, usize) + 'static) -> Self {
+    pub fn new(measure: impl Fn(Kind) -> (usize, usize) + 'static) -> Self {
         let alt = Self {
             running: StoredValue::new_local(None),
             screen: StoredValue::new_local(Screen::new(0, 0)),
             rows: RwSignal::new(Vec::new()),
-            showing: RwSignal::new(false),
+            showing: RwSignal::new(None),
+            unseen: StoredValue::new(None),
             tick: StoredValue::new_local(None),
             measure: StoredValue::new_local(Rc::new(measure)),
             ended: StoredValue::new_local(None),
@@ -57,13 +67,13 @@ impl Alt {
         alt
     }
 
-    /// Whether a program has the screen. Tracked, since the view swaps on it.
-    pub fn showing(self) -> bool {
+    /// What has the screen. Tracked, since the view swaps on it.
+    pub fn showing(self) -> Option<Kind> {
         self.showing.get()
     }
 
     /// The same, for a handler, which has nothing to run again.
-    pub fn is_showing(self) -> bool {
+    pub fn is_showing(self) -> Option<Kind> {
         self.showing.get_untracked()
     }
 
@@ -74,8 +84,13 @@ impl Alt {
 
     /// Hands the screen to a program ready to draw. `ended` runs when it gives
     /// it back.
-    pub fn mount(self, mut program: Box<dyn Program>, ended: impl FnOnce() + 'static) {
-        let (cols, rows) = (self.measure.get_value())();
+    pub fn mount(
+        self,
+        mut program: Box<dyn Program>,
+        kind: Kind,
+        ended: impl FnOnce(Result<(), String>) + 'static,
+    ) {
+        let (cols, rows) = (self.measure.get_value())(kind);
         self.screen.update_value(|screen| {
             screen.resize(cols, rows);
             screen.clear();
@@ -85,28 +100,51 @@ impl Alt {
         self.screen.update_value(|screen| program.start(screen));
         self.running.set_value(Some(program));
         self.ended.set_value(Some(Box::new(ended)));
-        self.showing.set(true);
+        self.showing.set(Some(kind));
+        if kind == Kind::App {
+            let turn = move || {
+                if document().hidden() {
+                    self.turn(0.0);
+                }
+            };
+            self.unseen.set_value(set_interval(turn, UNSEEN).ok());
+        }
         self.repaint();
         self.step(0.0);
     }
 
-    /// Takes the screen back, whether the program asked to go or was told to.
+    /// Takes the screen back from a program that was told to go.
     pub fn leave(self) {
+        self.give_back(Ok(()));
+    }
+
+    /// Takes the screen back, and says how it went.
+    fn give_back(self, outcome: Result<(), String>) {
+        if let Some(unseen) = self.unseen.try_update_value(Option::take).flatten() {
+            unseen.clear();
+        }
         self.running.set_value(None);
-        self.showing.set(false);
+        self.showing.set(None);
         self.rows.set(Vec::new());
         if let Some(ended) = self.ended.try_update_value(Option::take).flatten() {
-            ended();
+            ended(outcome);
         }
     }
 
-    /// One keypress for whatever is running.
-    pub fn key(self, key: &str) {
-        self.running.update_value(|program| {
-            if let Some(program) = program.as_mut() {
-                program.key(key);
-            }
-        });
+    /// One keypress for whatever is running. Whether it was one for it.
+    ///
+    /// An app answers at once and not on the next frame. A browser lets a page
+    /// make a sound or open a dialog for somebody who has pressed a key, and
+    /// some only believe it while the key is still being dealt with.
+    pub fn key(self, press: Press<'_>) -> bool {
+        let taken = self
+            .running
+            .try_update_value(|program| program.as_mut().is_some_and(|program| program.key(press)))
+            .unwrap_or_default();
+        if taken && self.is_showing() == Some(Kind::App) {
+            self.turn(0.0);
+        }
+        taken
     }
 
     /// Asks for the next frame, unless the loop has been torn down.
@@ -122,17 +160,22 @@ impl Alt {
         }
     }
 
-    /// One frame: resize to whatever the screen is now, let the program draw,
-    /// paint what changed, and ask for another unless it is done.
+    /// One frame: a turn, and then ask for another unless that was the last.
     fn frame(self, last: f64) {
-        if self.running.with_value(Option::is_none) {
-            return;
-        }
-
         let now = crate::clock::since_load_millis();
         let elapsed = if last <= 0.0 { 0.0 } else { now - last };
+        if self.turn(elapsed) {
+            self.step(now);
+        }
+    }
 
-        let (cols, want) = (self.measure.get_value())();
+    /// Resizes to whatever the screen is now, lets the program draw, and paints
+    /// what changed. Whether there is still a program after that.
+    fn turn(self, elapsed: f64) -> bool {
+        let Some(kind) = self.showing.try_get_untracked().flatten() else {
+            return false;
+        };
+        let (cols, want) = (self.measure.get_value())(kind);
         self.screen.update_value(|screen| screen.resize(cols, want));
         self.rows.update(|rows| {
             if rows.len() != want {
@@ -143,25 +186,29 @@ impl Alt {
         // `try_` throughout: a stored value is gone once the terminal is, and a
         // frame already asked for can still arrive after that. Gone counts as
         // done.
-        let done = self
+        let step = self
             .running
             .try_update_value(|program| {
-                program.as_mut().is_some_and(|program| {
-                    self.screen
-                        .try_update_value(|screen| {
-                            matches!(program.frame(screen, elapsed), Step::Done)
-                        })
-                        .unwrap_or(true)
-                })
+                let program = program.as_mut()?;
+                self.screen
+                    .try_update_value(|screen| program.frame(screen, elapsed))
             })
-            .unwrap_or(true);
+            .flatten()
+            .unwrap_or(Step::Done);
 
-        self.repaint();
-
-        if done {
-            self.leave();
-        } else {
-            self.step(now);
+        match step {
+            Step::Running => {
+                self.repaint();
+                true
+            }
+            Step::Done => {
+                self.give_back(Ok(()));
+                false
+            }
+            Step::Failed(problem) => {
+                self.give_back(Err(problem));
+                false
+            }
         }
     }
 

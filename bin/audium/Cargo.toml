@@ -1,0 +1,26 @@
+[package]
+# Not called audium, because the crate it runs is. The program is.
+name = "audium-guest"
+version = "0.0.0"
+description = "audium, my music player, as a wasm guest."
+keywords = ["wasm", "wasi", "music", "player"]
+categories = ["multimedia::audio"]
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+readme.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "audium"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+# From `main`, at the commit in Cargo.lock: `cargo update audium` is what moves it.
+audium = { git = "https://github.com/takashialpha/audium" }
+guest.workspace = true
+
+[lints]
+workspace = true
