@@ -6,26 +6,12 @@ use leptos_router::components::{Route, Router, Routes};
 use leptos_router::path;
 
 use crate::pages::{Home, NotFound, Resume, Status, Tty};
-use crate::{clock, uname};
 
 #[must_use]
 pub fn shell(options: LeptosOptions) -> impl IntoView {
-    // Read before the view moves `options` into it.
-    let programs = crate::program::manifest(&options.site_root);
-
     view! {
         <!DOCTYPE html>
-        <html
-            lang="en"
-            data-uname=uname()
-            // The programs' hashed filenames, which the build worked out and
-            // the browser has no other way to know. See program.rs.
-            data-programs=programs
-            // The server's clock, which the browser carries forward rather than
-            // consulting its own. See clock.rs.
-            data-time=clock::now_millis().to_string()
-            data-uptime=clock::uptime_secs().to_string()
-        >
+        <html lang="en">
             <head>
                 <meta charset="utf-8"/>
                 // `interactive-widget` is what keeps the on-screen keyboard

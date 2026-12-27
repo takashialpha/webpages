@@ -1,0 +1,26 @@
+#!/bin/swagsh
+# Under the logo: what this is, and where to start. In two columns when there
+# is room, because the logo should still be on the screen after it.
+accent=$'\e[32m' dim=$'\e[2m' off=$'\e[m'
+size=$(stty size)
+cols=${size#* }
+
+fold -s -w "$cols" <<'EOF'
+My Linux shell, written in Rust. A small Linux is running it in your browser.
+https://github.com/takashialpha/swagsh
+
+EOF
+
+commands=(
+    "about   who I am"             "resume  the resume"
+    "games   something to play"    "server  how this site is doing"
+    "help    what swagsh can do"   "exit    back to the front page"
+)
+for i in "${!commands[@]}"; do
+    printf "  $accent%s$off%-22s" "${commands[i]:0:6}" "${commands[i]:6}"
+    (( cols >= 70 && i % 2 == 0 )) || echo
+done
+echo
+
+login=$(page login)
+[[ -z $login ]] || printf '%s\n' "$dim$login$off"

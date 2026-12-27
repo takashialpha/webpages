@@ -12,3 +12,6 @@ target/
 # Guest programs, built from bin/ by just into where the site
 # serves them. Build output, not source.
 /public/bin/
+
+# The machine swagsh runs on, built from vm/ by just the same way.
+/public/vm/

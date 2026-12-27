@@ -1,10 +1,9 @@
-//! Time, taken from the server rather than the browser.
+//! Time: the server's clock, and in the browser how long the page has been open.
 //!
-//! A terminal pretending to be a server should answer with the server's clock,
-//! not one that might be skewed, wrong by years, or faked. So the server stamps
-//! the document with its UTC time and its uptime, and the browser only measures
-//! how long the page has been open. The server stays the authority, and the
-//! clock still moves while you sit there.
+//! What the server says about itself, it says with its own clock. The browser
+//! is told the server's uptime once, when the page is rendered, and only
+//! measures how long ago that was, so its answer does not depend on whether the
+//! visitor's clock is right.
 
 /// Milliseconds since the unix epoch, UTC.
 #[cfg(not(feature = "hydrate"))]
@@ -44,37 +43,16 @@ pub fn since_load_millis() -> f64 {
         .map_or(0.0, |performance| performance.now())
 }
 
-/// A number the server stamped onto the document.
-#[cfg(feature = "hydrate")]
-fn stamped(attribute: &str) -> i64 {
-    leptos::prelude::document()
-        .document_element()
-        .and_then(|html| html.get_attribute(attribute))
-        .and_then(|value| value.parse().ok())
-        .unwrap_or_default()
-}
-
-/// The server's clock, plus however long the page has been open.
-#[cfg(feature = "hydrate")]
-#[must_use]
-pub fn now_millis() -> i64 {
-    stamped("data-time") + elapsed_millis()
-}
-
-/// The server's uptime, carried forward the same way.
-#[cfg(feature = "hydrate")]
-#[must_use]
-pub fn uptime_secs() -> i64 {
-    stamped("data-uptime") + elapsed_millis() / 1000
-}
-
+/// Milliseconds since the unix epoch, by the visitor's own clock: what a
+/// program that asks for the time is told.
 #[cfg(feature = "hydrate")]
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "a page open for 10^9 years is not a case worth handling"
+    reason = "a date that does not fit is not one"
 )]
-fn elapsed_millis() -> i64 {
-    since_load_millis() as i64
+#[must_use]
+pub fn now_millis() -> i64 {
+    js_sys::Date::now() as i64
 }
 
 /// `4 days, 2:11`, the way `uptime` says it.
@@ -93,6 +71,7 @@ pub fn format_duration(secs: i64) -> String {
 }
 
 /// `Tue Aug 25 21:33:24 UTC 2026`, the way `date -u` prints it.
+#[cfg(not(feature = "hydrate"))]
 #[must_use]
 pub fn format_utc(millis: i64) -> String {
     // Const-evaluated by the macro, so nothing parses this at runtime.
@@ -112,4 +91,14 @@ pub fn format_utc(millis: i64) -> String {
 #[must_use]
 pub const fn since_load_millis() -> f64 {
     0.0
+}
+
+/// The same, in seconds.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a page open for 10^9 years is not a case worth handling"
+)]
+#[must_use]
+pub fn since_load_secs() -> i64 {
+    (since_load_millis() / 1000.0) as i64
 }

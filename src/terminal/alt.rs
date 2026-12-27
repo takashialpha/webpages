@@ -15,10 +15,13 @@ use leptos::prelude::*;
 use crate::program::{Program, Step};
 use crate::screen::{Run, Screen};
 
-/// How many cells fit, and what to do once the screen is handed back. Held
-/// rather than taken per call, so the frame loop and the mount agree.
+/// How many cells fit. Held rather than taken per call, so the frame loop and
+/// the mount agree.
 type Measure = Rc<dyn Fn() -> (usize, usize)>;
-type Focus = Rc<dyn Fn()>;
+
+/// What to do once the screen is handed back: whoever asked for the program is
+/// waiting to hear that it is done.
+type Ended = Box<dyn FnOnce()>;
 
 /// The frame loop, kept so it can schedule itself. Shared because it outlives
 /// the call that set it up and has to be reachable from the frame it asked for.
@@ -35,11 +38,11 @@ pub struct Alt {
     showing: RwSignal<bool>,
     tick: StoredValue<Option<Tick>, LocalStorage>,
     measure: StoredValue<Measure, LocalStorage>,
-    focus: StoredValue<Focus, LocalStorage>,
+    ended: StoredValue<Option<Ended>, LocalStorage>,
 }
 
 impl Alt {
-    pub fn new(measure: impl Fn() -> (usize, usize) + 'static, focus: impl Fn() + 'static) -> Self {
+    pub fn new(measure: impl Fn() -> (usize, usize) + 'static) -> Self {
         let alt = Self {
             running: StoredValue::new_local(None),
             screen: StoredValue::new_local(Screen::new(0, 0)),
@@ -47,7 +50,7 @@ impl Alt {
             showing: RwSignal::new(false),
             tick: StoredValue::new_local(None),
             measure: StoredValue::new_local(Rc::new(measure)),
-            focus: StoredValue::new_local(Rc::new(focus)),
+            ended: StoredValue::new_local(None),
         };
         alt.tick
             .set_value(Some(Rc::new(move |last| alt.frame(last))));
@@ -59,13 +62,19 @@ impl Alt {
         self.showing.get()
     }
 
+    /// The same, for a handler, which has nothing to run again.
+    pub fn is_showing(self) -> bool {
+        self.showing.get_untracked()
+    }
+
     /// The rows to draw, one signal each.
     pub fn rows(self) -> Vec<RwSignal<Vec<Run>>> {
         self.rows.get()
     }
 
-    /// Hands the screen to a program ready to draw.
-    pub fn mount(self, mut program: Box<dyn Program>) {
+    /// Hands the screen to a program ready to draw. `ended` runs when it gives
+    /// it back.
+    pub fn mount(self, mut program: Box<dyn Program>, ended: impl FnOnce() + 'static) {
         let (cols, rows) = (self.measure.get_value())();
         self.screen.update_value(|screen| {
             screen.resize(cols, rows);
@@ -75,10 +84,8 @@ impl Alt {
             .set((0..rows).map(|_| RwSignal::new(Vec::new())).collect());
         self.screen.update_value(|screen| program.start(screen));
         self.running.set_value(Some(program));
+        self.ended.set_value(Some(Box::new(ended)));
         self.showing.set(true);
-        // The input is the keyboard whether it can be seen or not, so it keeps
-        // focus while the program has the screen.
-        (self.focus.get_value())();
         self.repaint();
         self.step(0.0);
     }
@@ -88,7 +95,9 @@ impl Alt {
         self.running.set_value(None);
         self.showing.set(false);
         self.rows.set(Vec::new());
-        (self.focus.get_value())();
+        if let Some(ended) = self.ended.try_update_value(Option::take).flatten() {
+            ended();
+        }
     }
 
     /// One keypress for whatever is running.

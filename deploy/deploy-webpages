@@ -37,6 +37,9 @@ guests=("$TMP"/site/bin/*.wasm)
 [ ${#guests[@]} -gt 0 ] || { echo "archive has no programs in site/bin" >&2; exit 1; }
 [ -s "$TMP/site/bin/hash.txt" ] || { echo "archive has no site/bin/hash.txt" >&2; exit 1; }
 
+# So is the machine the tty runs.
+[ -s "$TMP/site/vm/hash.txt" ] || { echo "archive has no site/vm/hash.txt" >&2; exit 1; }
+
 rm -rf "$ROOT/next" "$ROOT/prev"
 mkdir -p "$ROOT/next"
 install -m 0755 "$TMP/webpages" "$ROOT/next/webpages"
@@ -80,6 +83,14 @@ healthy() {
         curl -fsS -o /dev/null "$ORIGIN/bin/$program" \
             || { echo "program does not resolve: $program" >&2; return 1; }
     done < "$ROOT/current/site/bin/hash.txt"
+
+    # And the parts of the machine, by the same reasoning: without one of them
+    # the tty never gets past its loading screen.
+    while read -r name program _; do
+        [ -n "$name" ] || continue
+        curl -fsS -o /dev/null "$ORIGIN/vm/$program" \
+            || { echo "part of the machine does not resolve: $program" >&2; return 1; }
+    done < "$ROOT/current/site/vm/hash.txt"
 
     # Last, the server's own verdict: the status page answers 503 when one of
     # its checks finds the site broken, and names which.

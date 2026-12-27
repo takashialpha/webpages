@@ -49,8 +49,8 @@ pub fn Home() -> impl IntoView {
             </header>
 
             <a class="door" href="/tty">
-                <span class="door-name">"enter the terminal"</span>
-                <span class="door-summary">"a tty in the browser, with things to read and run"</span>
+                <span class="door-name">"try swagsh"</span>
+                <span class="door-summary">"my Linux shell, written in Rust, running for real in your browser"</span>
             </a>
 
             <ul class="places">

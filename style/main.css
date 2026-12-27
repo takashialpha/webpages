@@ -33,7 +33,7 @@
 
 @font-face {
   font-family: "VGA";
-  src: url("/fonts/vga.woff2") format("woff2");
+  src: url("/fonts/vga-2.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -140,9 +140,7 @@ body:has(.tty) {
   }
 }
 
-/* A fixed screen that scrolls its own contents, with no scrollbar furniture.
-   Text fills from the top and the older lines run off above. Wheel and touch
-   still scroll back through them. */
+/* A fixed screen: the terminal, and on a phone a row of keys under it. */
 .tty {
   /* The visual viewport, not the layout one: those come apart the moment a
      phone raises its keyboard, and only the visual one is the screen you can
@@ -155,51 +153,75 @@ body:has(.tty) {
   display: flex;
   flex-direction: column;
   cursor: text;
-  /* There is no mouse on a tty. A click hands the keyboard back rather than
-     starting a selection, so the shell never quietly stops listening. Links and
-     the prompt opt back in below. */
+  /* Only what is on the terminal can be selected. */
   -webkit-user-select: none;
   user-select: none;
 }
 
-.tty a,
-.tty .stdin {
-  -webkit-user-select: text;
-  user-select: text;
+/* Everything but the key row. The terminal and whatever program takes its
+   screen lie on top of each other in here. */
+.frame {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
-/* The one scroller on the page. It takes whatever the key row leaves, so
-   output never runs on underneath and the prompt scrolls to a bottom that
-   really is the bottom. */
+/* The one scroller on the page, with no scrollbar furniture. */
 .screen {
-  flex: 1 1 auto;
+  position: absolute;
+  inset: 12px;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  padding: 12px;
-  /* Padding added on rather than included: under `box-sizing: border-box` it
-     would come out of the character count and slice the last column down the
-     middle. 80 columns, the width a console runs at. */
-  max-width: calc(80 * var(--cell) + 24px);
+  /* What is on it can be copied. */
+  -webkit-user-select: text;
+  user-select: text;
+
+  /* A shell picks from the sixteen colours without knowing what they are, so
+     here they are the site's own, by what each is for. The hardware's red and
+     blue are too dark to read on black, and its green glares. */
+  --c1: var(--err);
+  --c2: var(--accent);
+  --c3: #ffff55;
+  --c4: var(--dir);
+  --c5: #ff55ff;
+  --c6: var(--link);
+  --c7: var(--fg);
+  --c8: var(--dim);
+  --c9: var(--err);
+  --c10: var(--accent);
+  --c12: var(--dir);
+  --c14: var(--link);
 }
 
 .screen::-webkit-scrollbar {
   display: none;
 }
 
-.line {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  /* Blank lines in output still occupy a row. */
-  min-height: 1em;
+/* What is being read, held still while the scroller moves behind it. */
+.sheet {
+  position: sticky;
+  top: 0;
+  white-space: pre;
 }
 
-/* The banner's first line. A heading for whoever asks the page what it is; to
-   look at, one more line of the console. */
-h1.line {
-  color: var(--bright);
-  font: inherit;
+.row {
+  margin: 0;
+  /* A blank row is still a row. */
+  height: 1em;
+}
+
+/* A character the console font may not have, in a box the size of its cell. */
+.cell {
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+  vertical-align: top;
+}
+
+.under {
+  text-decoration: underline;
 }
 
 .gone {
@@ -207,53 +229,68 @@ h1.line {
 }
 
 /* Out of sight while a program runs, but still there to be focused: the input
-   inside the scrollback is the terminal's keyboard, and a `display: none`
-   element cannot hold focus, so hiding it that way would quietly stop the
-   program getting keys.
-
-   Invisible at full size, rather than shrunk to a clipped pixel. Shrinking it
-   breaks two things. Its scroll position has nowhere to live, so where the
-   scrollback lands afterwards is left to whatever the browser does with an
-   offset it can no longer honour. And the focused input inside ends up
-   somewhere absurd, which ios tries to scroll the page to, dragging the fixed
-   terminal out of place.
-
-   It lies over the alternate screen and takes no taps, so a tap during a
-   program still reaches the terminal and hands the keyboard back. */
+   in it is the terminal's keyboard, and a `display: none` element cannot hold
+   focus, so hiding it that way would quietly stop the program getting keys.
+   Invisible at full size, so it keeps its scroll position and the input stays
+   somewhere ios will not scroll the page to find. */
 .stashed {
-  position: absolute;
-  inset: 0;
   opacity: 0;
   pointer-events: none;
 }
 
-/* `ls` output. Auto-fill rather than a fixed count, so it columns on a wide
-   screen and collapses to one on a phone, the way a terminal does. */
-.cols {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(calc(20 * var(--cell)), 1fr));
-  column-gap: 2ch;
+/* ── loading ────────────────────────────────────────────────────────────── */
+
+.loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1em;
+  width: min(100%, calc(60 * var(--cell) + 24px));
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.loading h1,
+.loading p {
+  margin: 0;
+  font: inherit;
+}
+
+.loading h1 {
+  color: var(--accent);
+}
+
+.loading .gauge {
+  color: var(--accent);
+}
+
+/* There for whoever asks the page what it is, and not to look at. */
+.loading.unseen {
+  inset: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 /* ── the alternate screen ───────────────────────────────────────────────────
-   A program takes the whole terminal and draws into a grid of cells. It sits
-   under the scrollback rather than replacing it, so leaving puts everything
-   back exactly as it was.
+   A program of the site's own takes the whole terminal and draws into a grid of
+   cells. It lies over the shell's screen rather than replacing it, so leaving
+   puts everything back exactly as it was.
    ─────────────────────────────────────────────────────────────────────────── */
 
 .alt {
-  flex: 1 1 auto;
+  position: absolute;
+  inset: 0;
   overflow: hidden;
   /* No wrapping and no selection: this is a screen, not a document. A wrapped
      row would push the rest of the picture down. */
   white-space: pre;
   -webkit-user-select: none;
   user-select: none;
-}
-
-.alt .row {
-  margin: 0;
-  min-height: 1em;
 }
 
 /* A class per colour rather than an inline style, so a repaint changes the
@@ -294,20 +331,8 @@ h1.line {
 
 /* ── output ─────────────────────────────────────────────────────────────── */
 
-.prompt {
-  color: var(--accent);
-}
-
 .dim {
   color: var(--dim);
-}
-
-.accent {
-  color: var(--accent);
-}
-
-.dir {
-  color: var(--dir);
 }
 
 .err {
@@ -331,83 +356,34 @@ a:focus-visible,
   outline-offset: 2px;
 }
 
-/* ── the prompt line ────────────────────────────────────────────────────────
-   A real input, inline and unstyled, so the caret is where the text cursor
-   actually is.
+/* ── the cursor ─────────────────────────────────────────────────────────────
+   A console blinks an underscore. The input that takes the keys is under it,
+   unseen: nothing is ever drawn by it, since what is typed is printed by the
+   shell like everything else.
    ─────────────────────────────────────────────────────────────────────────── */
 
-.current {
-  display: flex;
-  align-items: baseline;
-  /* Flex would collapse the literal space between the prompt and the input, so
-     the gap supplies it. One cell exactly, so the input starts on the pixel the
-     echoed line's text will. */
-  gap: var(--cell);
-}
-
-/* Holds the input, the text drawn over it, and the cursor. */
-.field {
-  position: relative;
-  /* Asks for a few cells and grows into the rest. Left to itself it asks for an
-     input's default width, which on a phone squeezes the prompt onto two lines. */
-  flex: 1 1 calc(10 * var(--cell));
-  min-width: 0;
-  /* The drawn text is as long as the line, so it is cut off here rather than
-     running past the edge of the screen. */
-  overflow: hidden;
-}
-
-/* The typed text, over the input that is really holding it. Laid out exactly
-   as the echoed line lays out the same characters, being the same kind of
-   element. */
-.field .typed {
+.caret {
   position: absolute;
-  top: 0;
-  white-space: pre;
-  /* Clicks belong to the input underneath, which is what puts the caret where
-     you pointed. */
-  pointer-events: none;
 }
 
-/* Echoed into the scrollback. Shares the input's colour so a line does not dim
-   the instant it is run. */
-.typed {
-  color: var(--bright);
-}
-
-.stdin {
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  /* It holds the text and takes the keys but does not draw it; the span over
-     it does. Transparent rather than hidden, so the selection it draws still
-     shows behind those glyphs. */
-  color: transparent;
-  font: inherit;
-  /* One line, said as a height. Firefox will not take a `line-height` below
-     normal on an input, so it lays one out 1.2 lines tall while everything
-     around it is 1, and baseline alignment drops the prompt by the difference.
-     That is the prompt jumping when a line is echoed. */
-  height: 1em;
-  /* A console blinks an underscore rather than a thin bar, so the native caret
-     is hidden and `.cursor` is drawn instead. */
-  caret-color: transparent;
-  /* A cell of room at the end. A long line scrolls until the caret is against
-     the right edge, and the block cursor there is a whole cell wide; without
-     this it hangs off and is clipped. */
-  padding-right: var(--cell);
-}
-
-/* Placed by column rather than measured. Fixed width font, so the column times
-   the cell is exactly where the caret is, and stays right after an arrow. */
 .cursor {
-  position: absolute;
-  top: 0;
   color: var(--bright);
   pointer-events: none;
   animation: blink 1s step-end infinite;
+}
+
+.stdin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--cell);
+  height: 1em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font: inherit;
+  pointer-events: none;
 }
 
 @keyframes blink {
@@ -422,6 +398,7 @@ a:focus-visible,
   }
 }
 
+.tty:focus,
 .stdin:focus {
   outline: none;
 }
@@ -450,6 +427,10 @@ a:focus-visible,
   }
 }
 
+.keys.waiting {
+  visibility: hidden;
+}
+
 .key {
   flex: 1 1 0;
   /* 44px including the border, the smallest target a thumb hits reliably.
@@ -465,7 +446,8 @@ a:focus-visible,
   touch-action: manipulation;
 }
 
-.key:active {
+.key:active,
+.key[aria-pressed="true"] {
   background: var(--dim);
   color: var(--bg);
 }

@@ -1,38 +1,43 @@
-//! The interactive terminal.
+//! The interactive terminal: swagsh, on a Linux of its own, in the page.
 //!
 //! This is the component and the keyboard. What it is made of sits beside it:
-//! `banner.rs` is the login screen, `render.rs` turns output into markup,
-//! `editor.rs` is the line you are typing, and `alt.rs` is the screen a program
-//! takes and the loop that drives it. All of them are `Copy` handles or plain
-//! functions, so the handlers here can hold them without ceremony.
+//! `session.rs` is the visit, from switching the machine on to answering what
+//! it asks for, and `alt.rs` is the screen one of the site's own programs takes
+//! and the loop that drives it. Both are `Copy` handles, so the handlers here
+//! can hold them without ceremony.
 
-use leptos::ev::KeyboardEvent;
+use leptos::ev::{ClipboardEvent, KeyboardEvent, MouseEvent};
 use leptos::html;
 use leptos::prelude::*;
 
 mod alt;
-mod banner;
-mod editor;
-mod render;
+mod session;
 
 use alt::Alt;
-use banner::Banner;
-use editor::Editor;
-use render::{prompt_view, render_output};
+use session::{Session, Stage};
 
-use crate::program;
-use crate::shell::{self, Output, Session, Sink, Span};
+use crate::console::Run;
+use crate::keys::Press;
+use crate::requests::Facts;
+use crate::viewport::cell_size;
 
-/// One executed command and whatever it printed.
-#[derive(Clone)]
-struct Entry {
-    /// The prompt's tail at the time, so an old line keeps its directory.
-    /// [`prompt_view`] rebuilds the rest around it.
-    tail: String,
-    input: String,
-    /// A signal, because a command may answer later.
-    output: RwSignal<Output>,
-}
+/// What sits in the input when nothing is being typed. A phone's keyboard does
+/// not say that backspace was pressed, only that a character is gone, so there
+/// has to be one to take. It has no width and no meaning.
+const NOTHING: &str = "\u{200b}";
+
+/// How many characters the loading bar is wide.
+const BAR: usize = 20;
+
+/// The keys a phone's keyboard does not have, and what the browser calls them.
+const KEYS: [(&str, &str); 6] = [
+    ("esc", "Escape"),
+    ("tab", "Tab"),
+    ("left", "ArrowLeft"),
+    ("down", "ArrowDown"),
+    ("up", "ArrowUp"),
+    ("right", "ArrowRight"),
+];
 
 /// Whether anything is selected. `ctrl-c` copies if so, interrupts if not.
 #[cfg(feature = "hydrate")]
@@ -45,31 +50,56 @@ fn selecting() -> bool {
         .is_some_and(|text| !text.is_empty())
 }
 
-/// The server handles no keystrokes. Here so the module compiles there.
+/// The text of a paste.
+#[cfg(feature = "hydrate")]
+fn pasted(event: &ClipboardEvent) -> Option<String> {
+    event.clipboard_data()?.get_data("text").ok()
+}
+
+/// Whether a click landed on a link, which then has somewhere else to be.
+#[cfg(feature = "hydrate")]
+fn on_link(event: &MouseEvent) -> bool {
+    event_target::<web_sys::Element>(event)
+        .closest("a")
+        .is_ok_and(|link| link.is_some())
+}
+
+/// Nothing is pressed, clicked or pasted on the server. These are here so the
+/// module compiles there.
 #[cfg(not(feature = "hydrate"))]
 const fn selecting() -> bool {
     false
 }
 
-/// How many whole cells fit into a span of pixels.
+#[cfg(not(feature = "hydrate"))]
+const fn pasted(_event: &ClipboardEvent) -> Option<String> {
+    None
+}
+
+#[cfg(not(feature = "hydrate"))]
+const fn on_link(_event: &MouseEvent) -> bool {
+    false
+}
+
+/// How many whole cells fit into a span of pixels, and never fewer than
+/// `least`.
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
-    reason = "clamped into 1..=4096 before the cast"
+    reason = "clamped to what a cast can take before it"
 )]
-fn fits(span: f64, cell: f64) -> usize {
+fn fits(span: f64, cell: f64, least: u16) -> usize {
     if cell <= 0.0 {
-        return 1;
+        return usize::from(least);
     }
-    (span / cell).floor().clamp(1.0, 4096.0) as usize
+    (span / cell).floor().clamp(f64::from(least), 1e6) as usize
 }
 
-/// Runs something next frame, for the work here that only nudges the view:
-/// scrolling to the prompt, placing the caret, putting the keyboard back.
+/// Runs something next frame, for the work here that only nudges the view.
 ///
 /// The browser has no reason to refuse a frame, and if it ever did, the nudge
-/// is lost and the next keystroke puts it right, so a refusal is let go. The
-/// frame loop is the one caller that cannot shrug it off; see [`Alt`].
+/// is lost and the next one puts it right, so a refusal is let go. The frame
+/// loop is the one caller that cannot shrug it off; see [`Alt`].
 fn next_frame(work: impl FnOnce() + 'static) {
     let _ = request_animation_frame(work);
 }
@@ -78,524 +108,446 @@ fn next_frame(work: impl FnOnce() + 'static) {
 /// browser, and everything around it is the server's.
 #[island]
 pub fn Terminal(
-    /// The banner's last line, from the page: when this login was and where
-    /// from, which only the server can say. Children, because an island leaves
-    /// those as the server rendered them and needs no copy of its own.
-    children: Children,
+    /// When this login was and where from, which only the server can say.
+    login: Option<String>,
+    /// How many seconds the server has been up.
+    uptime: i64,
+    /// What the programs' files are called. See `manifest.rs`.
+    programs: String,
+    /// What the machine's parts are called.
+    machine: String,
 ) -> impl IntoView {
-    let session = RwSignal::new(Session::new());
-    let scrollback = RwSignal::new(Vec::<Entry>::new());
-    // `clear` takes the banner with it, the way clearing a real screen would.
-    let banner = RwSignal::new(true);
-    // `exit` leaves the terminal for the front page, the way logging out of a
-    // console puts you back where you came in. A page load, because the pages
-    // are the server's and an island has no router to ask.
-    let leave = || {
-        // Refused only for a malformed address, and this one is fixed.
-        let _ = window().location().set_href("/");
-    };
-
     let input_ref = NodeRef::<html::Input>::new();
     let screen_ref = NodeRef::<html::Div>::new();
-    let tty_ref = NodeRef::<html::Main>::new();
-
-    // The line being typed, the caret in it, and the lines before it. See
-    // editor.rs.
-    let line = Editor::new(input_ref);
-
-    // Only the path moves, so this is all that is ever rebuilt and all an
-    // echoed line has to remember.
-    let prompt_tail = move || format!(":{}$", session.get().prompt_path());
-
-    // How many cells fit, measured rather than assumed.
-    let measure = move || {
-        // The terminal, not the scrollback inside it: that is out of sight
-        // while a program runs. The alternate screen fills this box exactly.
-        let Some(host) = tty_ref.get_untracked() else {
-            return (80, 24);
-        };
-        let width = f64::from(host.client_width());
-        let height = f64::from(host.client_height());
-        // The font is 8 by 16 and the stylesheet only ever doubles it, so a
-        // cell is half as wide as it is tall. Measuring is what keeps that true
-        // at either breakpoint.
-        let cell = crate::viewport::cell_size();
-        if cell.0 <= 0.0 || cell.1 <= 0.0 {
-            return (80, 24);
-        }
-        (fits(width, cell.0), fits(height, cell.1))
-    };
+    let frame_ref = NodeRef::<html::Div>::new();
 
     // A program takes the whole screen; this is the screen it takes and the
     // loop that drives it. See alt.rs.
-    let alt = Alt::new(measure, move || line.focus());
+    let alt = Alt::new(move || {
+        let (width, height) = cell_size();
+        frame_ref.get_untracked().map_or((80, 24), |frame| {
+            (
+                fits(f64::from(frame.client_width()), width, 1),
+                fits(f64::from(frame.client_height()), height, 1),
+            )
+        })
+    });
+    let facts = Facts {
+        login,
+        uptime,
+        programs,
+    };
+    let session = Session::new(facts, alt, screen_ref);
+
+    Effect::new(move |_| session.start(machine.clone()));
+
+    // Measuring is also what gives the terminal its height, so this runs on
+    // mount as well as when the screen changes size, which is what an on-screen
+    // keyboard opening looks like from here.
+    Effect::new(move |_| crate::viewport::track(move || session.fit()));
+
+    let focus = move || {
+        if let Some(input) = input_ref.get_untracked() {
+            let _ = input.focus();
+        }
+    };
+    let settle = move || {
+        if let Some(input) = input_ref.get_untracked() {
+            input.set_value(NOTHING);
+        }
+    };
 
     // Focus on mount, so you can type without clicking first. On touch this
     // only arms the input: the keyboard still needs a tap, which no browser
     // will skip.
-    Effect::new(move |_| line.focus());
-
-    // A Safari attribute with no typed setter in leptos. Without it, ios
-    // rewrites commands into prose as you type.
     Effect::new(move |_| {
-        if let Some(element) = input_ref.get() {
-            let _ = element.set_attribute("autocorrect", "off");
+        if let Some(input) = input_ref.get() {
+            // A Safari attribute with no typed setter in leptos. Without it,
+            // ios rewrites commands into prose as you type.
+            let _ = input.set_attribute("autocorrect", "off");
+            settle();
+            focus();
         }
     });
 
-    // Next frame, not this one: what was just printed has to be laid out before
-    // the browser can be told where the bottom is.
-    //
-    // The scroller's own `scrollTop`, rather than scrolling an element into
-    // view: that walks every scrollable ancestor on the way up, and ios will
-    // scroll the document itself even with `overflow: hidden` on the body,
-    // which is exactly what drags the fixed terminal out of place.
-    let scroll_to_prompt = move || {
-        next_frame(move || {
-            if let Some(screen) = screen_ref.get_untracked() {
-                screen.set_scroll_top(screen.scroll_height());
-            }
-        });
-    };
+    // The ctrl of the key row, held for the one key that comes after it.
+    let ctrl = RwSignal::new(false);
 
-    // Keep the prompt in view as output accumulates, and again when a program
-    // hands the screen back: the scrollback is `overflow: hidden` while it sits
-    // out of sight, which pins it to the top and loses where it was.
-    Effect::new(move |_| {
-        scrollback.track();
-        alt.showing();
-        scroll_to_prompt();
-    });
-
-    // Taking the screen back. The input is the keyboard while a program runs, so
-    // it never lost focus, but it spent that time invisible inside a scrollback
-    // that was out of the way, which is enough for a phone to have dropped the
-    // keyboard or left a suggestion part applied to a field nothing was reading.
-    // Only the handing back: on mount there is nothing to put right.
-    Effect::new(move |was: Option<bool>| {
-        let showing = alt.showing();
-        if was == Some(true) && !showing {
-            line.reset();
-        }
-        showing
-    });
-
-    // And keep it in view when the screen itself changes size, which is what
-    // an on-screen keyboard opening looks like from here. Measuring is also
-    // what gives the terminal its height, so this runs on mount either way.
-    Effect::new(move |_| crate::viewport::track(scroll_to_prompt));
-
-    // The only way into the scrollback. A settled output goes straight in; a
-    // pending one leaves the entry blank and starts the task that fills it,
-    // after the entry is in place so a task that answers at once has somewhere
-    // to write.
-    let record = move |tail: String, input: String, output: Output| {
-        let (initial, task) = match output {
-            Output::Pending(task) => (Output::Nothing, Some(task)),
-            settled => (settled, None),
-        };
-
-        let cell = RwSignal::new(initial);
-        scrollback.update(|entries| {
-            entries.push(Entry {
-                tail,
-                input,
-                output: cell,
-            });
-        });
-
-        if let Some(task) = task {
-            // A late answer touches this cell and not the scrollback, so the
-            // effect watching the scrollback would not fire. This one does.
-            Effect::new(move |_| {
-                cell.track();
-                scroll_to_prompt();
-            });
-            task(Sink::new(cell));
-        }
-    };
-
-    // Fetched when it is run, so none of it is in the bundle until then. The
-    // entry waits in the scrollback, and says why if it never arrives.
-    let launch = move |listing: &'static program::Listing, sink: Sink| {
-        leptos::task::spawn_local(async move {
-            match program::open_guest(&program::url(listing)).await {
-                // It draws, so it takes the screen.
-                Ok(program::Opened::Draws(program)) => {
-                    sink.set(Output::Nothing);
-                    alt.mount(program);
-                }
-                // It printed and exited, so the entry keeps what it said.
-                Ok(program::Opened::Printed(output)) => sink.set(output),
-                Err(problem) => sink.set(shell::error(problem)),
-            }
-        });
-    };
-
-    let submit = move || {
-        let typed = line.text.get();
-        let echoed = prompt_tail();
-
-        let mut current = session.get();
-        let output = shell::run(&mut current, &typed);
-        session.set(current);
-
-        line.remember(&typed);
-        line.set(String::new());
-
-        match output {
-            Output::Clear => {
-                scrollback.set(Vec::new());
-                banner.set(false);
-            }
-            Output::Run(listing) => {
-                // Deferred, because a guest has to be fetched before it can
-                // draw. One path rather than two.
-                record(
-                    echoed,
-                    typed,
-                    shell::pending(move |sink| launch(listing, sink)),
-                );
-            }
-            Output::Exit => leave(),
-            output => record(echoed, typed, output),
-        }
-    };
-
-    let complete = move || {
-        let completion = shell::complete(&session.get(), &line.text.get());
-        if !completion.candidates.is_empty() {
-            let echoed = prompt_tail();
-            let typed = line.text.get();
-            let listing = completion
-                .candidates
-                .iter()
-                .map(|candidate| vec![Span::plain(candidate.clone())])
-                .collect();
-            record(echoed, typed, Output::Lines(listing));
-        }
-        line.set(completion.line);
-    };
-
-    /// The letter of a plain one-character key, so `ctrl-a` is told from
-    /// `ctrl-ArrowLeft`.
+    /// Hands a key to a program that has the screen.
+    ///
+    /// The terminal answers `q` and `ctrl-c` itself and never hands them on, so
+    /// nothing that draws can trap you: a phone has no ctrl key, and a program
+    /// that stopped reading its keys would otherwise take a reload to leave.
+    /// Every program offers `q: quit` in its own bar and answers it itself as
+    /// well, which is what makes the promise good in any terminal; this is what
+    /// makes it good in one that has wedged.
     #[expect(
         clippy::items_after_statements,
-        reason = "it belongs beside the handler that calls it"
+        reason = "it belongs beside the handlers that call it"
     )]
-    fn shortcut(key: &str) -> Option<char> {
-        let mut letters = key.chars();
-        letters.next().filter(|_| letters.next().is_none())
+    fn play(alt: Alt, key: &str, ctrl: bool) {
+        if key.eq_ignore_ascii_case("q") || (ctrl && key.eq_ignore_ascii_case("c")) {
+            alt.leave();
+        } else {
+            alt.key(key);
+        }
     }
 
-    let on_keydown = move |event: KeyboardEvent| {
-        // A running program owns the keyboard, except for the two ways out of
-        // one. The terminal answers `q` and `ctrl-c` itself and never hands them
-        // on, so nothing that draws can trap you: a phone has no ctrl key, and a
-        // program that stopped reading its keys would otherwise take a reload to
-        // leave. Every program offers `q: quit` in its own bar and answers it
-        // itself as well, which is what makes the promise good in any terminal;
-        // this is what makes it good in one that has wedged.
-        if alt.showing() {
-            event.prevent_default();
-            let key = event.key();
-            if key.eq_ignore_ascii_case("q") || (event.ctrl_key() && key.eq_ignore_ascii_case("c"))
-            {
-                alt.leave();
-            } else {
-                alt.key(&key);
-            }
-            return;
+    // One key, from the keyboard or the key row. Whether it was one.
+    let press = move |press: Press<'_>| {
+        let held = ctrl.get_untracked();
+        if held {
+            ctrl.set(false);
         }
-
-        // The readline bindings a shell answers to. `ctrl-w` and `ctrl-n` are
-        // missing on purpose: browsers keep them for closing the tab and
-        // opening a window and will not hand them over, so binding them would
-        // delete a word and close the tab.
-        if event.ctrl_key()
-            && let Some(letter) = shortcut(&event.key().to_lowercase())
-        {
-            let handled = match letter {
-                // A selection means copy, the way any terminal emulator hands
-                // ctrl-c back for one.
-                'c' if !selecting() => {
-                    record(
-                        prompt_tail(),
-                        format!("{}^C", line.text.get_untracked()),
-                        Output::Nothing,
-                    );
-                    line.set(String::new());
-                    line.put_caret(0);
-                    true
-                }
-                // Clears around whatever is half typed, which stays put.
-                'l' => {
-                    scrollback.set(Vec::new());
-                    banner.set(false);
-                    true
-                }
-                // End of input leaves the terminal, but only on an empty line,
-                // or it would throw away what you were writing.
-                'd' if line.text.get_untracked().is_empty() => {
-                    line.set("exit".to_owned());
-                    submit();
-                    true
-                }
-                'a' => {
-                    line.put_caret(0);
-                    true
-                }
-                'e' => {
-                    line.put_caret(line.end());
-                    true
-                }
-                // Kill to the start of the line, and to the end of it.
-                'u' => {
-                    line.cut_to_start();
-                    true
-                }
-                'k' => {
-                    line.cut_to_end();
-                    true
-                }
-                _ => false,
-            };
-
-            if handled {
-                event.prevent_default();
-                return;
-            }
+        let press = Press {
+            ctrl: press.ctrl || held,
+            ..press
+        };
+        if alt.is_showing() {
+            play(alt, press.key, press.ctrl);
+            return true;
         }
-
-        match event.key().as_str() {
-            "Enter" => {
-                event.prevent_default();
-                submit();
-            }
-            "Tab" => {
-                event.prevent_default();
-                complete();
-            }
-            "ArrowUp" => {
-                event.prevent_default();
-                line.recall(true);
-            }
-            "ArrowDown" => {
-                event.prevent_default();
-                line.recall(false);
-            }
-            _ => {}
+        let bytes = press.bytes(session.application_cursor());
+        if let Some(bytes) = &bytes {
+            session.enter(bytes);
         }
-
-        // Moving the caret is this event's default action, which happens after
-        // the handler returns, so where it lands can only be read next frame.
-        // Not on keyup: a held key repeats keydown and sends no keyup until
-        // release, which left the drawn cursor behind for as long as it was
-        // down.
-        next_frame(move || line.sync());
+        bytes.is_some()
     };
 
-    view! {
-        // Anywhere but a link or the prompt hands the keyboard back, so the
-        // shell never quietly stops listening. There is no mouse on a tty, so a
-        // click has nothing else to do.
-        //
-        // Preventing the default on pointerdown stops focus moving and stops a
-        // selection starting, but a click still fires, so links keep working
-        // without opting out.
-        <main
-            node_ref=tty_ref
-            class="tty"
-            on:pointerdown=move |event| {
-                event.prevent_default();
-                line.focus();
+    let on_keydown = move |event: KeyboardEvent| {
+        // Half a character, or a phone that will only say what was typed once
+        // it is in the input. `on_input` has those.
+        if !session.is_running() || event.is_composing() || event.key_code() == 229 {
+            return;
+        }
+        let key = event.key();
+        // How some layouts type a symbol, and no more than that.
+        let symbol = event.get_modifier_state("AltGraph");
+        let held = event.ctrl_key() && !symbol;
+        // The command key is the browser's, and so is ctrl-c with something
+        // selected, the way any terminal emulator hands it back for a copy.
+        if event.meta_key() || (held && key.eq_ignore_ascii_case("c") && selecting()) {
+            return;
+        }
+        let taken = press(Press {
+            key: &key,
+            ctrl: held,
+            alt: event.alt_key() && !symbol,
+            shift: event.shift_key(),
+        });
+        if taken {
+            event.prevent_default();
+            focus();
+        }
+    };
+
+    // What the input holds, as of the last time it was looked at. A phone's
+    // keyboard may take back what it put there and put something else, a letter
+    // at a time or a word, so what is sent is the difference.
+    let typed = StoredValue::new(NOTHING.to_owned());
+    let composing = StoredValue::new(false);
+    let on_input = move |value: String| {
+        let before = typed.get_value();
+        let same = before
+            .chars()
+            .zip(value.chars())
+            .take_while(|(before, now)| before == now)
+            .count();
+        let gone = before.chars().count() - same;
+        if session.is_running() {
+            for _ in 0..gone {
+                press(plain("Backspace"));
             }
+            for letter in value.chars().skip(same) {
+                press(plain(letter.encode_utf8(&mut [0; 4])));
+            }
+        }
+        // Not under a word still being composed: the keyboard loses its place.
+        if composing.get_value() {
+            typed.set_value(value);
+        } else {
+            typed.set_value(NOTHING.to_owned());
+            settle();
+        }
+    };
+
+    let on_paste = move |event: ClipboardEvent| {
+        event.prevent_default();
+        if let Some(text) = pasted(&event)
+            && session.is_running()
+            && !alt.is_showing()
+        {
+            session.paste(&text);
+        }
+    };
+
+    // Anywhere but a link hands the keyboard back, so the terminal never
+    // quietly stops listening. Not while selecting: focus would undo it.
+    let on_click = move |event: MouseEvent| {
+        if !selecting() && !on_link(&event) {
+            focus();
+        }
+    };
+
+    let running = move || session.stage.with(|stage| *stage == Stage::Running);
+
+    view! {
+        // Focusable, so that after selecting something the keys still arrive
+        // here.
+        <main
+            class="tty"
+            tabindex="-1"
+            on:click=on_click
+            on:keydown=on_keydown
+            on:paste=on_paste
         >
-            <Show when=move || alt.showing()>
-                <div class="alt" aria-hidden="true">
-                    {move || {
-                        alt.rows()
-                            .into_iter()
-                            .map(|row| {
-                                view! {
-                                    <p class="row">
-                                        {move || {
-                                            row.get()
-                                                .into_iter()
-                                                .map(|run| {
-                                                    view! {
-                                                        <span class=format!(
-                                                            "f{} b{}",
-                                                            run.fg,
-                                                            run.bg,
-                                                        )>{run.text}</span>
-                                                    }
-                                                })
-                                                .collect_view()
-                                        }}
-                                    </p>
-                                }
-                            })
-                            .collect_view()
-                    }}
-                </div>
-            </Show>
-
-            <div
-                node_ref=screen_ref
-                class="screen"
-                class:stashed=move || alt.showing()
-                aria-live="polite"
-            >
-                <div class:gone=move || !banner.get()>
-                    <Banner>{children()}</Banner>
-                </div>
-                {move || {
-                    scrollback
-                        .get()
-                        .iter()
-                        .map(|entry| {
-                            view! {
-                                <p class="line">
-                                    {prompt_view(entry.tail.clone())}
-                                    " "
-                                    // The colour it was while you were typing
-                                    // it: running a line should not change how
-                                    // it looks.
-                                    <span class="typed">{entry.input.clone()}</span>
-                                </p>
-                                {
-                                    let cell = entry.output;
-                                    move || cell.with(render_output)
-                                }
-                            }
-                        })
-                        .collect_view()
-                }}
-
-                // A real input, inline in the prompt line, rather than a
-                // hidden one mirrored into a span. Mirroring draws the caret at
-                // the end of the text even after Left, which lies about where
-                // typing will land.
-                <p class="line current">
-                    // Split so no one text node is shaped like an email
-                    // address. Cloudflare rewrites any that is into a link
-                    // it decodes on load, which left this prompt as two
-                    // nodes where the server sent one. Hydration bound to
-                    // the first, and every `cd` wrote there while the stale
-                    // tail sat beside it: `guest@host:~/bin$:~$`.
-                    {prompt_view(prompt_tail)}
-                    <span class="field">
-                        <input
-                            class="stdin"
-                            node_ref=input_ref
-                            type="text"
-                            autocapitalize="off"
-                            autocomplete="off"
-                            spellcheck="false"
-                            // Labels the phone's return key "go", since
-                            // that is what it does.
-                            enterkeyhint="go"
-                            aria-label="terminal input"
-                            prop:value=move || line.text.get()
-                            // The one place a click behaves normally, so
-                            // you can put the caret where you want it.
-                            on:pointerdown=|event| event.stop_propagation()
-                            on:input:target=move |event| {
-                                // While a program has the screen this input
-                                // is its keyboard and not the line. Every
-                                // keydown is refused, but a phone inserts
-                                // text without one the terminal can refuse,
-                                // and what it inserted would be sitting on
-                                // the line when the screen came back. The
-                                // field is put back instead of read.
-                                if alt.showing() {
-                                    event.target().set_value(&line.text.get_untracked());
-                                    return;
-                                }
-                                line.set(event.target().value());
-                                line.sync();
-                            }
-                            on:click=move |_| line.sync()
-                            on:select=move |_| line.sync()
-                            on:keydown=on_keydown
-                        />
-                        // The typed text, drawn over the input rather than
-                        // by it. An input lays its text out slightly
-                        // differently from a span, so a line used to change
-                        // appearance the moment it was echoed into the
-                        // scrollback as one. Both are spans now.
-                        //
-                        // After the input, so the selection the input draws
-                        // shows behind these glyphs rather than instead of
-                        // them.
-                        <span
-                            class="typed"
-                            aria-hidden="true"
-                            // `left`, not a transform: a transform puts
-                            // the text on its own layer, and a layer
-                            // rasterises glyphs on a different pixel grid
-                            // from the plain span this becomes when echoed.
-                            style:left=move || {
-                                format!("calc({} * var(--cell) * -1)", line.scrolled.get())
-                            }
-                        >
-                            {move || line.text.get()}
-                        </span>
-                        // The block cursor, at the real caret column. The
-                        // native one is hidden in CSS.
-                        <span
-                            class="cursor"
-                            aria-hidden="true"
-                            style:left=move || {
-                                format!(
-                                    "calc({} * var(--cell))",
-                                    line.column.get().saturating_sub(line.scrolled.get()),
-                                )
-                            }
-                        >
-                            "_"
-                        </span>
-                    </span>
+            // Says what this is, while there is nothing else to look at, and
+            // after that to whoever asks the page.
+            <header class="loading" class:unseen=running>
+                <h1>"swagsh"</h1>
+                <p>
+                    "A Linux shell I wrote in Rust, and this is the real one: a small Linux is \
+                     starting in your browser to run it. It is about 4 MB, and nothing you type \
+                     leaves this page."
                 </p>
+                <Show when=move || !running()>
+                    <Progress stage=session.stage/>
+                </Show>
+            </header>
+
+            <div node_ref=frame_ref class="frame">
+                <Show when=move || alt.showing()>
+                    <div class="alt" aria-hidden="true">
+                        {move || {
+                            alt.rows()
+                                .into_iter()
+                                .map(|row| {
+                                    view! {
+                                        <p class="row">
+                                            {move || {
+                                                row.get()
+                                                    .into_iter()
+                                                    .map(|run| {
+                                                        view! {
+                                                            <span class=format!(
+                                                                "f{} b{}",
+                                                                run.fg,
+                                                                run.bg,
+                                                            )>{run.text}</span>
+                                                        }
+                                                    })
+                                                    .collect_view()
+                                            }}
+                                        </p>
+                                    }
+                                })
+                                .collect_view()
+                        }}
+                    </div>
+                </Show>
+
+                // As tall as everything there is to read, with the part being
+                // read held still in it. That is what makes the scrolling the
+                // browser's own, touch and all.
+                <div
+                    node_ref=screen_ref
+                    class="screen"
+                    class:stashed=move || alt.showing()
+                    on:scroll=move |_| session.scrolled()
+                >
+                    <div style:height=move || format!("calc(100% + {}em)", session.history.get())>
+                        <div class="sheet">
+                            {move || {
+                                session
+                                    .rows
+                                    .get()
+                                    .into_iter()
+                                    .map(|row| {
+                                        view! {
+                                            <p class="row">
+                                                {move || {
+                                                    row.get().into_iter().map(run_view).collect_view()
+                                                }}
+                                            </p>
+                                        }
+                                    })
+                                    .collect_view()
+                            }}
+                            // At the cursor, because a phone brings what is
+                            // being typed into view and an input method opens
+                            // its window beside it.
+                            <span
+                                class="caret"
+                                style:left=move || {
+                                    let (col, _) = session.cursor.get().unwrap_or_default();
+                                    format!("calc({col} * var(--cell))")
+                                }
+                                style:top=move || {
+                                    let (_, row) = session.cursor.get().unwrap_or_default();
+                                    format!("{row}em")
+                                }
+                            >
+                                // Only what is drawn comes and goes. The input
+                                // has to stay, or it could not keep focus.
+                                <span
+                                    class="cursor"
+                                    class:gone=move || {
+                                        !running() || session.cursor.get().is_none()
+                                    }
+                                    aria-hidden="true"
+                                >
+                                    "_"
+                                </span>
+                                <input
+                                    class="stdin"
+                                    node_ref=input_ref
+                                    type="text"
+                                    autocapitalize="off"
+                                    autocomplete="off"
+                                    spellcheck="false"
+                                    // Labels the phone's return key "go",
+                                    // since that is what it does.
+                                    enterkeyhint="go"
+                                    aria-label="terminal input"
+                                    on:input:target=move |event| on_input(event.target().value())
+                                    on:compositionstart=move |_| composing.set_value(true)
+                                    on:compositionend=move |event| {
+                                        composing.set_value(false);
+                                        on_input(event_target_value(&event));
+                                    }
+                                />
+                            </span>
+                        </div>
+                    </div>
+                </div>
             </div>
 
-            // Pointerdown with the default prevented, so focus never leaves
-            // the input and the keyboard stays up.
-            <Show when=move || !alt.showing()>
-                <div class="keys">
-                    <button
-                        class="key"
-                        type="button"
-                        on:pointerdown=move |event| {
-                            event.prevent_default();
-                            complete();
+            // Pointerdown with the default prevented, so focus never leaves the
+            // input and the keyboard stays up.
+            //
+            // Its room is kept while it has nothing to press, so the terminal
+            // does not change size as it starts.
+            <div class="keys" class:waiting=move || !running()>
+                <button
+                    class="key"
+                    type="button"
+                    aria-pressed=move || ctrl.get().to_string()
+                    on:pointerdown=move |event| {
+                        event.prevent_default();
+                        ctrl.update(|held| *held = !*held);
+                    }
+                >
+                    "ctrl"
+                </button>
+                {KEYS
+                    .map(|(label, key)| {
+                        view! {
+                            <button
+                                class="key"
+                                type="button"
+                                on:pointerdown=move |event| {
+                                    event.prevent_default();
+                                    press(plain(key));
+                                }
+                            >
+                                {label}
+                            </button>
                         }
-                    >
-                        "tab"
-                    </button>
-                    <button
-                        class="key"
-                        type="button"
-                        on:pointerdown=move |event| {
-                            event.prevent_default();
-                            line.recall(true);
-                        }
-                    >
-                        "up"
-                    </button>
-                    <button
-                        class="key"
-                        type="button"
-                        on:pointerdown=move |event| {
-                            event.prevent_default();
-                            line.recall(false);
-                        }
-                    >
-                        "down"
-                    </button>
-                </div>
-            </Show>
+                    })
+                    .collect_view()}
+            </div>
         </main>
+    }
+}
+
+/// A key with nothing held down.
+const fn plain(key: &str) -> Press<'_> {
+    Press {
+        key,
+        ctrl: false,
+        alt: false,
+        shift: false,
+    }
+}
+
+/// How far along the machine is, or what went wrong with it.
+#[component]
+fn Progress(stage: RwSignal<Stage>) -> impl IntoView {
+    let percent = move || match stage.get() {
+        Stage::Fetching(percent) => percent,
+        _ => 100,
+    };
+    let problem = Memo::new(move |_| match stage.get() {
+        Stage::Failed(problem) => Some(problem),
+        _ => None,
+    });
+
+    view! {
+        <Show
+            when=move || problem.with(Option::is_none)
+            fallback=move || {
+                view! {
+                    <p class="err" role="alert">
+                        {problem}
+                    </p>
+                    <p>
+                        <a href="/tty">"try again"</a>
+                        ", or go "
+                        <a href="/">"back to the front page"</a>
+                        "."
+                    </p>
+                }
+            }
+        >
+            <p
+                role="progressbar"
+                aria-label="loading"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow=move || percent().to_string()
+            >
+                <span class="gauge" aria-hidden="true">
+                    {move || {
+                        let done = usize::from(percent()) * BAR / 100;
+                        "█".repeat(done) + &"░".repeat(BAR - done)
+                    }}
+                </span>
+                " "
+                <span class="dim">
+                    {move || match stage.get() {
+                        Stage::Fetching(percent) => format!("{percent}%"),
+                        _ => "starting linux".to_owned(),
+                    }}
+                </span>
+            </p>
+        </Show>
+        <noscript>
+            <p class="err">"It needs JavaScript, which is off."</p>
+        </noscript>
+    }
+}
+
+/// Some characters. One that may not be in the console font gets a box as wide
+/// as it should be, so whatever font draws it cannot push the row along.
+fn run_view(run: Run) -> AnyView {
+    let mut class = run.class;
+    let mut style = run.style;
+    if let Some(cells) = run.cells {
+        class.push_str(" cell");
+        style.extend([format!("width:calc({cells} * var(--cell))")]);
+    }
+    match run.href {
+        Some(href) => view! {
+            <a class=class style=style href=href target="_blank" rel="noreferrer">
+                {run.text}
+            </a>
+        }
+        .into_any(),
+        None => view! {
+            <span class=class style=style>
+                {run.text}
+            </span>
+        }
+        .into_any(),
     }
 }

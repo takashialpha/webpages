@@ -48,6 +48,11 @@ takashialpha.com {
 	@programs path /bin/*.wasm
 	header @programs Cache-Control "public, max-age=31536000, immutable"
 
+	# The machine the tty runs, hashed the same way. The notice and the license
+	# beside it are not, and are left to the browser.
+	@machine path_regexp ^/vm/.+\.[0-9a-f]{16}\.(js|wasm|bin|gz)$
+	header @machine Cache-Control "public, max-age=31536000, immutable"
+
 	reverse_proxy [::1]:3000
 }
 

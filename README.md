@@ -4,35 +4,21 @@
 [![Leptos](https://img.shields.io/badge/Leptos-ef3939?style=flat-square&labelColor=11111b)](https://github.com/leptos-rs/leptos)
 [![Axum](https://img.shields.io/badge/Axum-cba6f7?style=flat-square&labelColor=11111b)](https://github.com/tokio-rs/axum)
 
-My personal site, live at **[takashialpha.com](https://takashialpha.com)**. It opens on a front page, and from there into a tty at `/tty`: a login banner, and everything after that is typed. Rust on [Leptos](https://github.com/leptos-rs/leptos) and [Axum](https://github.com/tokio-rs/axum), rendered on the server and hydrated in the browser.
+My personal site, live at **[takashialpha.com](https://takashialpha.com)**. It opens on a front page, and from there into `/tty`, which is [swagsh](https://github.com/takashialpha/swagsh), my Linux shell, running for real in the browser. Rust on [Leptos](https://github.com/leptos-rs/leptos) and [Axum](https://github.com/tokio-rs/axum), rendered on the server and hydrated in the browser.
 
-The pages are listed once, in the app's route table. The server serves exactly those and the sitemap lists exactly those. They are built as Leptos islands: every page is the server's markup, and only the terminal runs in the browser, so it is the whole wasm bundle and `/tty` is the only page that loads it. `exit` in the tty goes back to the front page.
+The pages are listed once, in the app's route table. The server serves exactly those and the sitemap lists exactly those. They are built as Leptos islands: every page is the server's markup, and only the terminal runs in the browser, so it is the whole wasm bundle and `/tty` is the only page that loads it.
 
 Why any of it works the way it does is in the code, next to the thing it explains. This file is what the site does and how to run it.
 
 ## What it does
 
-**A shell.** `help` lists the commands, generated from the registry rather than written out, so it cannot fall behind. Each command declares the options and operands it takes, and that one declaration is what gets enforced, what `help <command>` prints, and what Tab offers. Every command takes `-h`.
+**swagsh, on a machine of its own.** `/tty` is not a shell written for the page. It is swagsh as anybody would install it, on a small Linux, on a pc emulated by [v86](https://github.com/copy/v86), all in the visitor's browser: about 4 MB, a couple of seconds, then kept by the browser. The server only sends the files: nothing typed leaves the page. While it loads the page says what it is and how far along it is, and if it cannot start it says why. There is no second shell to fall back to.
 
-The line editor answers the readline bindings you would expect: `ctrl-c` abandons the line, `ctrl-l` clears the screen and keeps what you were typing, `ctrl-d` leaves the terminal on an empty line, `ctrl-a`, `ctrl-e`, `ctrl-u` and `ctrl-k` move to the ends and cut to them. `ctrl-w` and `ctrl-n` are missing because browsers keep those for themselves. Tab completes command names, paths and options, and offers only what would actually work: `cd` is given directories, a command that takes no operands is given nothing. On a touch device a row of tab, up and down keys sits under the screen, since a phone keyboard has none of them.
+The visitor is `guest`, with a home directory and busybox for the usual commands: pipes, jobs, completion, history and `vi` all work, because nothing is pretending. The terminal is drawn in the site's own font and colours. It scrolls back, links are links, `ctrl-c` copies if something is selected, and paste is a paste. On a touch device a row of keys sits under the screen for the keys a phone keyboard does not have. `exit` goes back to the front page, and leaving the page is the end of the machine and everything on it.
 
-`date` and `server` answer with the server's clock rather than the browser's, so a skewed laptop still shows the right time. `server` lists what runs at takashialpha.com and how long each has been up, from the list in `src/status.rs`, where each service also says how it is checked; the status page reads the same list.
+**What the site adds to it.** `about` is `README.md`, the [profile README](https://github.com/takashialpha/takashialpha) trimmed down for a console. `resume` and `server` print what the `/resume` and `/status` pages know. `tetris`, `snake`, `life` and `stars` are the programs in `bin/`. Those and the login line are answered by the page: `vm/root/bin/page` sends a word down a serial line and `src/requests.rs` answers it, so the resume is still written once and the games are still wasm programs the browser runs itself. A program takes the whole terminal and the shell waits; `q` or `ctrl-c` leaves, and the terminal answers both itself, so nothing that draws can trap you.
 
 The login banner ends the way ssh's does, with the time and your public address. The address is the one Cloudflare passes along in `CF-Connecting-IP`; it is put on your page and kept nowhere, and without that header, as in a local run, the line is left out.
-
-**A home directory.** Everything the site says lives in `content/` as plain text.
-
-```
-~
-├── bin/         programs
-└── README.md    the GitHub profile's README
-```
-
-`README.md` is the [profile README](https://github.com/takashialpha/takashialpha) trimmed down for a console: no HTML, images or emoji, one paragraph to a line so it wraps to the screen, and bare URLs, which the terminal makes clickable. `content/intro.txt` is the paragraph the front page opens on and its meta description. `src/fs.rs` maps the files into the tree that `ls`, `cat`, `cd` and completion all walk, so adding a section is a new file and one line in `ROOT`, never a new command. There is no root directory: paths are relative, or start at `~`.
-
-**Programs.** `~/bin` holds `life`, `snake`, `tetris` and `stars`. Run one by its path, `bin/tetris` or `./bin/tetris`; a bare `tetris` will not do, because there is no `PATH` to find it on. A program takes the whole terminal, draws into a grid of cells, and hands the scrollback back untouched when it exits. `q` or `ctrl-c` leaves, and the terminal answers both itself, so nothing that draws can trap you. Every key a program answers is named in its own status bar.
-
-Typing something that is not a command gets a shell's answer rather than one catch-all message: `Is a directory`, `Is a file`, `No such file or directory` for a path that is not there, `command not found` for a bare word, each with the command that would have worked under it.
 
 **A feed on the front page.** Read off things rather than posted. The GitHub card has the past year's commit count and the stars on the pinned repositories, which the server asks GitHub for every six hours and keeps in memory; the pinned repositories are listed in `src/server/github.rs`, since pins are only in GitHub's GraphQL API, which wants a token. The art card is some ASCII art of mine, read off the server's disk from `ART_PATH` on every render, so editing the file is how it changes. An item with nothing to show is left out rather than shown empty.
 
@@ -55,14 +41,20 @@ Build with the latest stable Rust: webpages tracks the stable channel rather tha
 Then:
 
 ```sh
-just serve   # build the programs, then serve on [::1]:3000
+just serve   # build the programs and the machine, then serve on [::1]:3000
 just build   # release build into target/release and target/site
 just check   # what CI runs: fmt, clippy for ssr, hydrate and the programs, unused deps, build
 ```
 
 `just --list` has the rest. The address comes from `site-addr` in `Cargo.toml`, or `LEPTOS_SITE_ADDR`.
 
-One site takes two builds, because the programs compile for a different target. `just guests` builds them, hashes their filenames and writes `public/bin/hash.txt`, and cargo-leptos copies that into the site. Build with `just build` rather than `cargo leptos build` on its own, or `bin/` ships empty and every program 404s when it is run.
+One site takes three builds. `just guests` builds the programs, which compile for a different target, and `just vm` builds the machine; each hashes its filenames and leaves a `hash.txt` in `public/`, and cargo-leptos copies that into the site. Build with `just build` rather than `cargo leptos build` on its own, or `/tty` has nothing to start.
+
+`just vm` compiles a kernel, so it wants a C compiler, `make`, `flex`, `bison` and `bc`, and takes a few minutes the first time; after that only what changed. `just vm filesystem publish` is the quick one after editing `vm/root`. swagsh comes from the `main` branch of its repository, or from a checkout:
+
+```sh
+SWAGSH=../swagsh just serve
+```
 
 ## Deploying
 
@@ -108,7 +100,7 @@ adds a line per request with its method, path, status and duration.
 
 ## Layout
 
-A workspace: the site at the root, the programs under `bin/`, one crate each, and what they share under `lib/`.
+A workspace: the site at the root, the programs under `bin/`, one crate each, and what they share under `lib/`. The machine is not a crate: it is `vm/build.sh`, the kernel's configuration, and in `vm/root` the files that are on it.
 
 ```
 .
@@ -116,13 +108,14 @@ A workspace: the site at the root, the programs under `bin/`, one crate each, an
 ├── lib/guest/   what they need from the terminal
 ├── content/     everything the site says
 ├── deploy/      unit, deploy script, proxy config
-├── design/      what the icons and the share image are drawn from
+├── design/      what the icons, the share image and the font's extra characters are drawn from
+├── vm/          the machine swagsh runs on
 └── src/         the site
 ```
 
 Every member takes `[workspace.lints]`, so the programs are held to the same rules as the site. `unsafe_code` is denied rather than forbidden there, because a guest has to declare and call its wasm imports; the site forbids it outright at its crate roots. `default-members` is the site alone, so a plain `cargo build` never tries to link a program for the host.
 
-Inside `src/`, a module with enough going on has the rest beside it: `pages.rs` has one module per page, `resume.rs` the resume's words and its print button, `server.rs` the routes, logging and shutdown, `terminal.rs` the login banner, the line editor, the alternate screen and the rendering, `wasi.rs` the host state and the import object, `commands.rs` the registry with the functions grouped by what they touch.
+Inside `src/`, a module with enough going on has the rest beside it: `pages.rs` has one module per page, `resume.rs` the resume's words and its print button, `server.rs` the routes, logging and shutdown, `terminal.rs` the visit and the screen a program takes, `requests.rs` what the machine asks of the page, `wasi.rs` the host state and the import object. `machine.rs` puts the emulator together, `console.rs` turns what the shell prints into something to draw, and `keys.rs` turns keys into what a shell reads.
 
 ## Writing a program
 
@@ -134,18 +127,18 @@ tty::put(x, y, ch, fg, bg)  tty::clear()
 tty::key() -> i32           // -1 when nothing is waiting
 ```
 
-Export `frame(elapsed: f32) -> i32` to draw one frame at a time, returning non zero to quit. The terminal owns the loop and calls in, because WebAssembly cannot suspend a synchronous call and a program running its own loop would hold the page still. Export only `_start` and it runs to the end when opened, with whatever it printed going into the scrollback.
+Export `frame(elapsed: f32) -> i32` to draw one frame at a time, returning non zero to quit. The terminal owns the loop and calls in, because WebAssembly cannot suspend a synchronous call and a program running its own loop would hold the page still. Export only `_start` and it runs to the end when opened, and what it printed is printed.
 
 Keys arrive as the bytes a terminal would send, escape sequences included, so an arrow is `esc [ A`. `lib/guest` wraps all of this: the imports, a keyboard that puts those sequences back together, and the chrome the programs draw the same way.
 
-To add one, make a directory under `bin/`; the workspace and `just guests` both glob it. The filenames it builds carry a content hash, so a changed program gets a new URL and can be cached forever; the server reads `hash.txt` at startup and stamps the names onto the document for the browser to read back.
+To add one, make a directory under `bin/`, which the workspace and `just guests` both glob, and add its name to `NAMES` in `src/program.rs` and to the machine's commands in `vm/build.sh`. The filenames carry a content hash, so a changed program gets a new URL and can be cached forever; the server reads `hash.txt` once and hands the names to the terminal.
 
 ## Fonts
 
-The page is set in the IBM VGA 8x16 ROM font, what a text mode console actually draws. It comes from the [Ultimate Oldschool PC Font Pack](https://int10h.org/oldschool-pc-fonts/), about 6 KB of woff2 in `public/fonts/`, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) by VileR with the license text beside it.
+The terminal is set in the IBM VGA 8x16 ROM font, what a text mode console actually draws. It comes from the [Ultimate Oldschool PC Font Pack](https://int10h.org/oldschool-pc-fonts/), about 6 KB of woff2 in `public/fonts/`, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) by VileR with the license text beside it. This copy has a few characters the ROM never had, for swagsh's logo and prompt: `design/vga.py` draws them and `just font` adds them. The fonts are cached for a month by address, so a changed one gets a new name.
 
 The cell is 8 wide by 16 tall, so the font is only crisp at multiples of 16px and the type scale is pinned to them: 16px on a phone, 32px from 720px up. On a 1280x800 screen that comes out at exactly 80 columns by 25 rows. There is no bold face, because the ROM font has none; a console fakes bold with a bright colour and so does the stylesheet. The favicons and the share image are drawn from the same font. What the colours and the type are for is [DESIGN.md](DESIGN.md).
 
 ## License
 
-Licensed under the [GNU Affero General Public License v3.0 or later](LICENSE).
+Licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). The machine is other people's work under their own licenses, served with it as `/vm/NOTICE.txt` and kept in [`vm/NOTICE.txt`](vm/NOTICE.txt).

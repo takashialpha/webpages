@@ -1,0 +1,321 @@
+//! One visit to the machine: what it prints goes on the screen, what is typed
+//! goes to it, and what it asks of the page gets answered.
+//!
+//! Like [`Alt`], everything here is a signal or a stored value, so a
+//! [`Session`] is `Copy` and every handler can keep one.
+
+use leptos::html;
+use leptos::prelude::*;
+
+use super::alt::Alt;
+use super::next_frame;
+use crate::console::{Console, Run};
+use crate::machine::{Line, Machine};
+use crate::program::{self, Opened};
+use crate::requests::{Facts, Reply, Request};
+use crate::viewport::cell_size;
+
+/// How far along the machine is.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Stage {
+    /// The parts are on their way, and this many hundredths of them are here.
+    Fetching(u8),
+    /// It is on, and swagsh has not said anything yet.
+    Starting,
+    Running,
+    Failed(String),
+}
+
+#[derive(Clone, Copy)]
+pub struct Session {
+    pub stage: RwSignal<Stage>,
+    /// One signal per row, so output rewrites only the rows it changed.
+    pub rows: RwSignal<Vec<RwSignal<Vec<Run>>>>,
+    /// The cursor's `(column, row)`, when there is one to draw.
+    pub cursor: RwSignal<Option<(u16, u16)>>,
+    /// How many lines are off the top, which is how far there is to scroll.
+    pub history: RwSignal<usize>,
+
+    console: StoredValue<Console, LocalStorage>,
+    machine: StoredValue<Option<Machine>, LocalStorage>,
+    /// Whether anybody in the machine is listening for the screen's size yet.
+    listening: StoredValue<bool>,
+    /// Printed, and not on the screen yet.
+    printed: StoredValue<Vec<u8>>,
+    /// As much of the next request as has arrived.
+    asked: StoredValue<Vec<u8>>,
+    facts: StoredValue<Facts>,
+
+    alt: Alt,
+    /// The scroller, and where this last put it. A scroll to anywhere else was
+    /// the visitor's.
+    screen: NodeRef<html::Div>,
+    put: StoredValue<i32>,
+}
+
+impl Session {
+    pub fn new(facts: Facts, alt: Alt, screen: NodeRef<html::Div>) -> Self {
+        Self {
+            stage: RwSignal::new(Stage::Fetching(0)),
+            rows: RwSignal::new(Vec::new()),
+            cursor: RwSignal::new(None),
+            history: RwSignal::new(0),
+            console: StoredValue::new_local(Console::new(80, 24)),
+            machine: StoredValue::new_local(None),
+            listening: StoredValue::new(false),
+            printed: StoredValue::new(Vec::new()),
+            asked: StoredValue::new(Vec::new()),
+            facts: StoredValue::new(facts),
+            alt,
+            screen,
+            put: StoredValue::new(0),
+        }
+    }
+
+    /// Switches the machine on. `manifest` is what its parts are called.
+    pub fn start(self, manifest: String) {
+        leptos::task::spawn_local(async move {
+            let progress = move |here: f64| {
+                let stage = if here < 1.0 {
+                    Stage::Fetching(hundredths(here))
+                } else {
+                    Stage::Starting
+                };
+                // Thousands of chunks, and a hundred things worth showing. When
+                // one part fails the others still arrive, and are not news.
+                if self
+                    .stage
+                    .with_untracked(|now| *now != stage && !matches!(now, Stage::Failed(_)))
+                {
+                    self.stage.set(stage);
+                }
+            };
+            match Machine::start(&manifest, progress, move |line, byte| {
+                self.heard(line, byte);
+            })
+            .await
+            {
+                Ok(machine) => self.machine.set_value(Some(machine)),
+                Err(problem) => self.stage.set(Stage::Failed(problem)),
+            }
+        });
+    }
+
+    pub fn is_running(self) -> bool {
+        self.stage.with_untracked(|stage| *stage == Stage::Running)
+    }
+
+    fn send(self, line: Line, bytes: &[u8]) {
+        self.machine.with_value(|machine| {
+            if let Some(machine) = machine {
+                machine.send(line, bytes);
+            }
+        });
+    }
+
+    /// One byte from the machine.
+    fn heard(self, line: Line, byte: u8) {
+        if line == Line::Terminal {
+            // Drawn once a frame, however much is printed in one.
+            let first = self.printed.with_value(Vec::is_empty);
+            self.printed.update_value(|printed| printed.push(byte));
+            if first {
+                next_frame(move || self.draw());
+            }
+        } else if byte == b'\n' {
+            let request = self.asked.try_update_value(std::mem::take);
+            self.asked_for(&String::from_utf8_lossy(&request.unwrap_or_default()));
+        } else {
+            self.asked.update_value(|asked| asked.push(byte));
+        }
+    }
+
+    /// Puts what has been printed on the screen.
+    fn draw(self) {
+        let Some(printed) = self.printed.try_update_value(std::mem::take) else {
+            return;
+        };
+        self.console.update_value(|console| console.write(&printed));
+        self.stage.maybe_update(|stage| {
+            let first = *stage != Stage::Running;
+            *stage = Stage::Running;
+            first
+        });
+        self.repaint();
+    }
+
+    /// Rewrites the rows that changed.
+    fn repaint(self) {
+        let next = self.console.with_value(Console::rows);
+        if self.rows.with_untracked(Vec::len) != next.len() {
+            self.rows
+                .set(next.iter().map(|_| RwSignal::new(Vec::new())).collect());
+        }
+        self.rows.with_untracked(|rows| {
+            for (row, next) in rows.iter().zip(next) {
+                if row.with_untracked(|now| *now != next) {
+                    row.set(next);
+                }
+            }
+        });
+        self.cursor.set(self.console.with_value(Console::cursor));
+
+        let history = self
+            .console
+            .try_update_value(Console::history)
+            .unwrap_or_default();
+        if history != self.history.get_untracked() {
+            self.history.set(history);
+        }
+        // Whoever is reading further up is left there.
+        if self.console.with_value(Console::looking_back) == 0 {
+            next_frame(move || self.to_bottom());
+        }
+    }
+
+    /// Scrolls to the prompt.
+    ///
+    /// The scroller's own `scrollTop`, rather than scrolling an element into
+    /// view: that walks every scrollable ancestor on the way up, and ios will
+    /// scroll the document itself even with `overflow: hidden` on the body,
+    /// which is exactly what drags the fixed terminal out of place.
+    fn to_bottom(self) {
+        if let Some(screen) = self.screen.get_untracked() {
+            screen.set_scroll_top(screen.scroll_height());
+            self.put.set_value(screen.scroll_top());
+        }
+    }
+
+    /// The scroller moved. What it shows is always the same few rows, held
+    /// still; where it is says which lines go in them.
+    pub fn scrolled(self) {
+        let Some(screen) = self.screen.get_untracked() else {
+            return;
+        };
+        let (top, (_, height)) = (screen.scroll_top(), cell_size());
+        // Its own doing, and by now perhaps not even the bottom any more.
+        if top == self.put.get_value() || height <= 0.0 {
+            return;
+        }
+        self.put.set_value(top);
+        let above = super::fits(f64::from(top) + height / 2.0, height, 0);
+        let back = self.history.get_untracked().saturating_sub(above);
+        if back != self.console.with_value(Console::looking_back) {
+            self.console.update_value(|console| console.look_back(back));
+            self.repaint();
+        }
+    }
+
+    /// Sends what was typed, and shows where it lands.
+    pub fn enter(self, bytes: &str) {
+        self.send(Line::Terminal, bytes.as_bytes());
+        if self.console.with_value(Console::looking_back) > 0 {
+            self.console.update_value(|console| console.look_back(0));
+            self.repaint();
+        }
+    }
+
+    /// Text from the clipboard. A shell that asks is told that it was pasted,
+    /// so that a line ending in it is not run on the spot.
+    pub fn paste(self, text: &str) {
+        let text = text.replace("\r\n", "\r").replace('\n', "\r");
+        if self.console.with_value(Console::bracketed_paste) {
+            // Without its escapes, or the text could end the paste itself.
+            self.enter(&format!("\x1b[200~{}\x1b[201~", text.replace('\x1b', "")));
+        } else {
+            self.enter(&text);
+        }
+    }
+
+    pub fn application_cursor(self) -> bool {
+        self.console.with_value(Console::application_cursor)
+    }
+
+    /// Makes the terminal the size of the screen it is on, and says so to the
+    /// machine.
+    pub fn fit(self) {
+        let Some(screen) = self.screen.get_untracked() else {
+            return;
+        };
+        let (width, height) = cell_size();
+        let cells = |span: i32, cell: f64| {
+            u16::try_from(super::fits(f64::from(span), cell, 1)).unwrap_or(u16::MAX)
+        };
+        let size = (
+            cells(screen.client_width(), width),
+            cells(screen.client_height(), height),
+        );
+        if size != self.console.with_value(Console::size) {
+            self.console
+                .update_value(|console| console.resize(size.0, size.1));
+            self.repaint();
+            self.say_size();
+        } else if self.console.with_value(Console::looking_back) == 0 {
+            next_frame(move || self.to_bottom());
+        }
+    }
+
+    fn say_size(self) {
+        if self.listening.get_value() {
+            let (cols, rows) = self.console.with_value(Console::size);
+            self.send(Line::Requests, format!("{cols} {rows}\n").as_bytes());
+        }
+    }
+
+    /// The machine wants something. Two things are not questions: that it is
+    /// listening, and that the shell has ended.
+    fn asked_for(self, line: &str) {
+        match line.trim() {
+            "ready" => {
+                self.listening.set_value(true);
+                self.fit();
+                self.say_size();
+            }
+            // Leaves for the front page, the way logging out of a console puts
+            // you back where you came in. A page load, because the pages are
+            // the server's and an island has no router to ask. Refused only for
+            // a malformed address, and this one is fixed.
+            "exit" => {
+                let _ = window().location().set_href("/");
+            }
+            line => {
+                if let Some(request) = Request::read(line) {
+                    self.answer(request);
+                }
+            }
+        }
+    }
+
+    fn answer(self, request: Request) {
+        let cols = usize::from(self.console.with_value(Console::size).0);
+        match self.facts.with_value(|facts| request.answer(facts, cols)) {
+            Reply::Said(text) => self.reply(&request, 0, &text),
+            Reply::Refused(problem) => self.reply(&request, 1, &problem),
+            // Fetched when it is run, so none of it is loaded until then.
+            Reply::Run(url) => leptos::task::spawn_local(async move {
+                match program::open_guest(&url).await {
+                    // It draws, so it takes the screen, and the shell waits.
+                    Ok(Opened::Draws(program)) => {
+                        self.alt.mount(program, move || self.reply(&request, 0, ""));
+                    }
+                    Ok(Opened::Printed { code, output }) => self.reply(&request, code, &output),
+                    Err(problem) => self.reply(&request, 1, &problem),
+                }
+            }),
+        }
+    }
+
+    fn reply(self, request: &Request, status: i32, text: &str) {
+        self.send(Line::Answers, request.reply(status, text).as_bytes());
+    }
+}
+
+/// A share of one, as a whole number of hundredths.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "clamped into 0..=100 before the cast"
+)]
+fn hundredths(share: f64) -> u8 {
+    (share * 100.0).floor().clamp(0.0, 100.0) as u8
+}

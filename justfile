@@ -1,5 +1,6 @@
-# The site is two builds. The guests are separate crates for a different target,
-# so cargo cannot do both at once and cargo-leptos has no hook to run one first.
+# The site is three builds. The guests are separate crates for a different target
+# and the machine in vm/ is a kernel and a filesystem, so cargo cannot do them at
+# once and cargo-leptos has no hook to run one first.
 #
 # A command runner, not a build system: cargo already knows what is stale, and a
 # second layer of timestamps would only be another thing that can be wrong.
@@ -8,8 +9,8 @@
 default:
     @just --list --unsorted
 
-# build the guests and then the site
-build: guests
+# build the guests and the machine and then the site
+build: guests vm
     cargo leptos build --release
 
 # build the guest programs into public/, which cargo-leptos copies into the site
@@ -24,7 +25,7 @@ guests:
     # be cached forever and a changed one gets a new URL. `hash.txt` is how the
     # server learns the names; see program.rs. Emptied first, or yesterday's
     # hashes pile up in there.
-    rm -rf public/bin
+    rm -rf public/bin public/vm
     mkdir -p public/bin
     : > public/bin/hash.txt
     for name in $names; do
@@ -35,8 +36,12 @@ guests:
         echo "public/bin/$name.$hash.wasm"
     done
 
-# build the guests and serve the site
-serve: guests
+# build the machine swagsh runs on into public/, from $SWAGSH or its repository
+vm *parts:
+    ./vm/build.sh {{ parts }}
+
+# build the guests and the machine and serve the site
+serve: guests vm
     #!/bin/sh
     # Ctrl-C is how a server is stopped, not a failure. It reaches the whole
     # foreground group, so catch it and end quietly rather than let the shell
@@ -71,6 +76,10 @@ deps:
 icons:
     python3 design/icons.py
 
+# add swagsh's characters to the console font, needs python with fonttools and brotli
+font:
+    python3 design/vga.py
+
 # redraw the share image from design/og.html, needs chromium
 og:
     chromium --headless --hide-scrollbars --allow-file-access-from-files \
@@ -80,4 +89,4 @@ og:
 # throw away everything built
 clean:
     cargo clean
-    rm -rf public/bin
+    rm -rf public/bin public/vm

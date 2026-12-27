@@ -1,0 +1,16 @@
+#!/bin/swagsh
+# Minds the two lines to the page, for as long as the machine runs. They carry
+# bytes and not something typed, and stay that way only while they are open.
+exec </dev/ttyS1 >/dev/ttyS1 3</dev/ttyS2
+stty raw -echo
+stty raw -echo <&3
+chown guest /dev/ttyS1 /dev/ttyS2
+
+# The page sends `columns rows` whenever its screen changes size, and setting
+# the terminal's is what tells the program in front. It is told first that
+# somebody is listening: what it sends before that is lost.
+echo ready
+while read -r cols rows; do
+    stty -F /dev/ttyS0 cols "$cols" rows "$rows"
+    : >/tmp/sized
+done

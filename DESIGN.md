@@ -15,11 +15,11 @@ A colour means one thing everywhere. There is one palette, and paper gives its o
 | `--line` | borders and rules, never text | dark grey |
 | `--accent` | the site's own colour: section headings, the way into the tty, buttons, "ok", the icon | soft green |
 | `--link` | a link in running text | cyan |
-| `--dir` | a directory in `ls` | blue |
+| `--dir` | a directory in `ls`, blue in the shell | blue |
 | `--err` | errors, "failing" | red |
 | `--c0` to `--c15` | the sixteen a program draws with | the VGA hardware colours |
 
-The numbered colours belong to the programs. A page borrows two: `--c11` for "degraded", and `--c12` for the big numbers on the front page.
+The numbered colours belong to the programs in `bin/`. The shell picks from the same sixteen, and there they are the names above, by what a shell means with them: its green is `--accent`, its red `--err`, its cyan `--link`, its blue `--dir`, its greys `--fg` and `--dim`. Its yellow and magenta are the bright ones. A page borrows two: `--c11` for "degraded", and `--c12` for the big numbers on the front page.
 
 The icon and the share image are drawn from these too: the mark is `--accent` on `--bg`. There is no colour that is only theirs.
 

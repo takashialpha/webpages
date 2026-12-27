@@ -1,0 +1,9 @@
+vga-2.woff2 is the IBM VGA 8x16 font by VileR, from the Ultimate Oldschool PC
+Font Pack (https://int10h.org/oldschool-pc-fonts/), under CC BY-SA 4.0. The
+license is in vga-LICENSE.txt.
+
+Changed from the original: converted to woff2 with fewer characters, and with
+these added, drawn by design/vga.py in
+https://github.com/takashialpha/webpages: the quadrant blocks, the heavy right
+angle ornament, the ellipsis and the rounded corners. The changed font is under
+the same license.

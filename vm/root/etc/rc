@@ -1,0 +1,10 @@
+#!/bin/sh
+# What there is to set up before anybody logs in.
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+mkdir -p /dev/pts
+mount -t devpts pts /dev/pts
+mount -t tmpfs -o mode=1777 tmp /tmp
+ln -s /proc/self/fd /dev/fd
+hostname -F /etc/hostname

@@ -5,6 +5,7 @@
 # kept at the stable of the day to match, and is raised alongside it.
 channel = "stable"
 components = ["rustfmt", "clippy"]
-# The bundle and the guests in bin/ build for these, and rustup fetches any
-# that are missing on first use, so neither needs a manual `rustup target add`.
-targets = ["wasm32-unknown-unknown", "wasm32-wasip1"]
+# The bundle, the guests in bin/ and the machine in vm/ build for these, in that
+# order, and rustup fetches any that are missing on first use, so none needs a
+# manual `rustup target add`.
+targets = ["wasm32-unknown-unknown", "wasm32-wasip1", "i686-unknown-linux-musl"]

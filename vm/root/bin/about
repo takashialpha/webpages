@@ -1,0 +1,5 @@
+#!/bin/swagsh
+# README.md, broken between words to fit the screen. `cat` breaks it wherever
+# the edge happens to be.
+size=$(stty size)
+exec fold -s -w "${size#* }" /home/guest/README.md

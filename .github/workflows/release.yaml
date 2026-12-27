@@ -27,8 +27,9 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           # wasip1 is for the guest programs in bin/, which are separate
-          # crates built for a different target than the site itself.
-          targets: wasm32-unknown-unknown, wasm32-wasip1
+          # crates built for a different target than the site itself. musl is
+          # for swagsh, on the machine in vm/.
+          targets: wasm32-unknown-unknown, wasm32-wasip1, i686-unknown-linux-musl
 
       - name: Install tools
         uses: taiki-e/install-action@v2
@@ -38,7 +39,22 @@ jobs:
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
 
-      # Guests first, because they land in `public/`, which is what
+      # Compiling the kernel takes minutes and it only changes with these. After
+      # the Rust cache, which tidies target/ up.
+      - name: Kernel cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            target/vm/dl
+            target/vm/kernel/built
+            target/vm/kernel/usr/gen_init_cpio
+            target/vm/kernel/arch/x86/boot/bzImage
+          key: vm-${{ hashFiles('vm/build.sh', 'vm/kernel.config') }}
+
+      - name: Install what a kernel is built with
+        run: sudo apt-get update && sudo apt-get install -y bc bison flex
+
+      # Guests and machine first, because they land in `public/`, which is what
       # cargo-leptos copies into the site. One recipe is the whole build.
       - name: Build release
         run: just build

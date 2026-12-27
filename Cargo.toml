@@ -30,7 +30,7 @@ readme = "README.md"
 [package]
 name = "webpages"
 version = "0.0.0"                                                                        # not versioned: there are no tags, and latest is whatever is in main
-description = "My personal site, a tty in the browser, served live at takashialpha.com."
+description = "My personal site, with swagsh running in the browser, served live at takashialpha.com."
 keywords = ["website", "leptos", "axum", "terminal"]
 categories = ["web-programming"]
 edition.workspace = true
@@ -66,13 +66,15 @@ leptos_axum = { version = "0.9.0-rc2", optional = true }
 # has a head or a route of its own.
 leptos_meta = { version = "0.9.0-rc2", optional = true }
 leptos_router = { version = "0.9.0-rc2", optional = true }
-# Where a URL stops in a line of prose is fiddlier than it looks. Same answer on
-# the server and in the browser, which hydration needs.
+# Where a URL stops in a line of prose is fiddlier than it looks.
 linkify = { version = "0" }
 # Lets the terminal's viewport listeners be handed to a cleanup, which wants
 # `Send`, on a browser that has one thread. Leptos wraps its own listeners the
 # same way. Already in the tree.
 send_wrapper = { version = "0", optional = true }
+# What the page tells the terminal goes into the document as json, by code the
+# `#[island]` macro writes against this. Already in the tree.
+serde = { version = "1", features = ["derive"] }
 # What the server binary uses directly: `macros` is `#[tokio::main]` and
 # `select!`, `net` is `TcpListener`, `signal` is the shutdown, `time` is how
 # often the commit count is asked for. Spelled out
@@ -84,13 +86,13 @@ tokio = { version = "1", features = [
   "signal",
   "time",
 ], optional = true }
-# `date` wants one format and no time zones: the calendar and the formatter,
-# no parsing and no tzdb.
+# One format and no time zones: the calendar and the formatter, no parsing and
+# no tzdb.
 time = { version = "0", default-features = false, features = [
   "formatting",
   "macros",
   "std",
-] }
+], optional = true }
 tracing = { version = "0", optional = true }
 # The server asking GitHub for the commit count, a few times a day: a blocking
 # client, since it runs on its own thread, and rustls with its bundled roots,
@@ -105,21 +107,30 @@ tracing-subscriber = { version = "0", default-features = false, features = [
   "ansi",
   "env-filter",
 ], optional = true }
+# Reads what the shell prints into a grid of cells: the escapes, the colours, the
+# lines that have scrolled off. What draws the grid is ours; see console.rs.
+vt100 = { version = "0" }
 wasm-bindgen = { version = "0", optional = true }
 # Awaits a program's `fetch` and the console font's arrival. Leptos re-exports
 # it, but only behind a `#[doc(hidden)]` path, so it is named here. Already in
 # the tree.
 wasm-bindgen-futures = { version = "0", optional = true }
-# Only what leptos does not already switch on. `FontFaceSet` says when the
+# Only what leptos does not already switch on. `ClipboardEvent` and
+# `DataTransfer` are what was pasted, `FontFaceSet` says when the
 # console font has landed and the cell can be measured, `Performance` is how
-# long the page has been open, `Selection` tells a ctrl-c copy from an
-# interrupt, `VisualViewport` is the screen a phone keyboard leaves. See
-# viewport.rs, clock.rs and terminal.rs. Everything else, fetch and styles
+# long the page has been open, `ReadableStream` is a download as it arrives,
+# `Selection` tells a ctrl-c copy from an interrupt, `VisualViewport` is the
+# screen a phone keyboard leaves. See viewport.rs, clock.rs, machine.rs and
+# terminal.rs. Everything else, fetch and styles
 # included, leptos enables already, and asking twice is a second place to keep
 # in step.
 web-sys = { version = "0", features = [
+  "ClipboardEvent",
+  "DataTransfer",
   "FontFaceSet",
   "Performance",
+  "ReadableStream",
+  "ReadableStreamDefaultReader",
   "Selection",
   "VisualViewport",
 ], optional = true }
@@ -142,6 +153,7 @@ ssr = [
   "dep:tracing-subscriber",
   "dep:ureq",
   "dep:serde_json",
+  "dep:time",
   "leptos/ssr",
   "dep:leptos_meta",
   "dep:leptos_router",
@@ -162,6 +174,11 @@ opt-level = 'z'
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# Used only by what the `#[island]` macro writes, which is not there to be seen
+# until it is expanded.
+[package.metadata.cargo-shear]
+ignored = ["serde"]
 
 # Where cargo-leptos puts what it builds, and what it builds it from. It erases
 # `site-root` on every build, so nothing may be kept there.
