@@ -1,7 +1,7 @@
 # The reverse proxy in front of the site. Cloudflare sits in front of this.
 #
-# Only the marked lines differ from what was here before; everything else is
-# left exactly as it was, because it works.
+# How long anything may be cached is not here: the server says, since it is the
+# one that knows. See src/server/cache.rs.
 
 takashialpha.com {
 	tls {
@@ -29,33 +29,6 @@ takashialpha.com {
 	}
 
 	encode zstd gzip
-
-	@static path /fonts/* /favicon* /apple-touch-icon.png /android-chrome-* /og.png /site.webmanifest /robots.txt
-	header @static Cache-Control "public, max-age=2592000"
-
-	@bundle path /pkg/*
-	header @bundle Cache-Control "public, max-age=31536000, immutable"
-
-	# CHANGED: was "no-cache", which was costing a full download of the
-	# program on every single run. "no-cache" means "revalidate before use";
-	# the browser duly sent If-Modified-Since and the origin answered 200 with
-	# all 65 KB every time, because it does not implement conditional requests.
-	#
-	# The programs are content-hashed now, the same as the bundle above, so a
-	# changed one has a different name and this can be immutable. The manifest
-	# is not hashed and is deliberately not matched here: it is only ever read
-	# by the server at startup, never by a browser.
-	@programs path /bin/*.wasm
-	header @programs Cache-Control "public, max-age=31536000, immutable"
-
-	# The machine the tty runs, hashed the same way. The notice and the license
-	# beside it are not, and are left to the browser.
-	@machine path_regexp ^/vm/.+\.[0-9a-f]{16}\.(js|wasm|bin|gz)$
-	header @machine Cache-Control "public, max-age=31536000, immutable"
-
-	# The songs audium has to start with, hashed as well.
-	@songs path /songs/*.mp3
-	header @songs Cache-Control "public, max-age=31536000, immutable"
 
 	reverse_proxy [::1]:3000
 }

@@ -1,5 +1,6 @@
 //! One visit to the machine: what it prints goes on the screen, what is typed
-//! goes to it, and what it asks of the page gets answered.
+//! goes to it, and what it asks of the page gets answered. Or a visit to one
+//! program, with no machine at all.
 //!
 //! Like [`Alt`], everything here is a signal or a stored value, so a
 //! [`Session`] is `Copy` and every handler can keep one.
@@ -8,12 +9,13 @@ use std::time::Duration;
 
 use leptos::html;
 use leptos::prelude::*;
+use serde::{Deserialize, Serialize};
 
 use super::alt::Alt;
 use super::next_frame;
 use crate::console::{Console, Run};
 use crate::machine::{Line, Machine};
-use crate::program::{self, Opened};
+use crate::program::{self, Kind, Opened};
 use crate::requests::{Facts, Reply, Request};
 use crate::viewport::{Text, cell_size};
 
@@ -23,9 +25,21 @@ const PAUSE: Duration = Duration::from_millis(250);
 /// How many pieces of what was printed are there to be read again.
 const REMEMBERED: usize = 20;
 
-/// How far along the machine is.
+/// What a terminal is opened on. The page it is on says which.
+#[derive(Clone, Serialize, Deserialize)]
+pub enum Visit {
+    /// swagsh, on its machine, whose parts are called this. See `manifest.rs`.
+    Machine(String),
+    /// One of the site's own programs, by name, and nothing else. A machine is
+    /// a lot to wait for on the way to a program that does not run on it.
+    Program(String),
+}
+
+/// How far along the visit is.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Stage {
+    /// Something is on its way, and it is too small to count.
+    Opening,
     /// The parts are on their way, and this many hundredths of them are here.
     Fetching(u8),
     /// It is on, and swagsh has not said anything yet.
@@ -92,8 +106,30 @@ impl Session {
         }
     }
 
+    pub fn start(self, visit: Visit) {
+        match visit {
+            Visit::Machine(manifest) => self.switch_on(manifest),
+            Visit::Program(name) => self.open(&name),
+        }
+    }
+
+    /// Runs a program with no shell under it, and leaves when it does.
+    fn open(self, name: &str) {
+        self.stage.set(Stage::Opening);
+        match self.facts.with_value(|facts| facts.program(name)) {
+            Ok((url, kind)) => self.run(url, kind, move |status, text| {
+                if status == 0 {
+                    leave();
+                } else {
+                    self.stage.set(Stage::Failed(text.to_owned()));
+                }
+            }),
+            Err(problem) => self.stage.set(Stage::Failed(problem)),
+        }
+    }
+
     /// Switches the machine on. `manifest` is what its parts are called.
-    pub fn start(self, manifest: String) {
+    fn switch_on(self, manifest: String) {
         leptos::task::spawn_local(async move {
             let progress = move |here: f64| {
                 let stage = if here < 1.0 {
@@ -157,12 +193,17 @@ impl Session {
         };
         self.console.update_value(|console| console.write(&printed));
         self.overheard(&printed);
+        self.running();
+        self.repaint();
+    }
+
+    /// Takes the loading screen down, if it is still up.
+    fn running(self) {
         self.stage.maybe_update(|stage| {
             let first = *stage != Stage::Running;
             *stage = Stage::Running;
             first
         });
-        self.repaint();
     }
 
     /// Has what was printed read out, once there is a pause in it. A screen
@@ -320,13 +361,7 @@ impl Session {
                 self.fit();
                 self.say_size();
             }
-            // Leaves for the front page, the way logging out of a console puts
-            // you back where you came in. A page load, because the pages are
-            // the server's and an island has no router to ask. Refused only for
-            // a malformed address, and this one is fixed.
-            "exit" => {
-                let _ = window().location().set_href("/");
-            }
+            "exit" => leave(),
             line => {
                 if let Some(request) = Request::read(line) {
                     self.answer(request);
@@ -340,27 +375,44 @@ impl Session {
         match self.facts.with_value(|facts| request.answer(facts, cols)) {
             Reply::Said(text) => self.reply(&request, 0, &text),
             Reply::Refused(problem) => self.reply(&request, 1, &problem),
-            // Fetched when it is run, so none of it is loaded until then.
-            Reply::Run(url, kind) => leptos::task::spawn_local(async move {
-                let songs = self.facts.with_value(|facts| facts.songs.clone());
-                match program::open_guest(&url, kind, &songs).await {
-                    // It draws, so it takes the screen, and the shell waits.
-                    Ok(Opened::Draws(program)) => {
-                        self.alt.mount(program, kind, move |outcome| match outcome {
-                            Ok(()) => self.reply(&request, 0, ""),
-                            Err(problem) => self.reply(&request, 1, &problem),
-                        });
-                    }
-                    Ok(Opened::Printed { code, output }) => self.reply(&request, code, &output),
-                    Err(problem) => self.reply(&request, 1, &problem),
-                }
+            Reply::Run(url, kind) => self.run(url, kind, move |status, text| {
+                self.reply(&request, status, text);
             }),
         }
+    }
+
+    /// Runs a program. `ended` is told its status, and what it had to say.
+    ///
+    /// Fetched when it is run, so none of it is loaded until then.
+    fn run(self, url: String, kind: Kind, ended: impl FnOnce(i32, &str) + 'static) {
+        leptos::task::spawn_local(async move {
+            let songs = self.facts.with_value(|facts| facts.songs.clone());
+            match program::open_guest(&url, kind, &songs).await {
+                // It draws, so it takes the screen, and whoever asked waits.
+                Ok(Opened::Draws(program)) => {
+                    self.running();
+                    self.alt.mount(program, kind, move |outcome| match outcome {
+                        Ok(()) => ended(0, ""),
+                        Err(problem) => ended(1, &problem),
+                    });
+                }
+                Ok(Opened::Printed { code, output }) => ended(code, &output),
+                Err(problem) => ended(1, &problem),
+            }
+        });
     }
 
     fn reply(self, request: &Request, status: i32, text: &str) {
         self.send(Line::Answers, request.reply(status, text).as_bytes());
     }
+}
+
+/// Leaves for the front page, the way logging out of a console puts you back
+/// where you came in. A page load, because the pages are the server's and an
+/// island has no router to ask.
+fn leave() {
+    // Refused only for a malformed address, and this one is fixed.
+    let _ = window().location().set_href("/");
 }
 
 /// A share of one, as a whole number of hundredths.

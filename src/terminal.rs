@@ -1,4 +1,5 @@
-//! The interactive terminal: swagsh, on a Linux of its own, in the page.
+//! The interactive terminal: swagsh, on a Linux of its own, in the page. Or one
+//! of the site's own programs, with the terminal to itself.
 //!
 //! This is the component and the keyboard. What it is made of sits beside it:
 //! `session.rs` is the visit, from switching the machine on to answering what
@@ -14,6 +15,7 @@ mod alt;
 mod session;
 
 use alt::Alt;
+pub use session::Visit;
 use session::{Session, Stage};
 
 use crate::console::Run;
@@ -109,16 +111,14 @@ fn next_frame(work: impl FnOnce() + 'static) {
 /// browser, and everything around it is the server's.
 #[island]
 pub fn Terminal(
-    /// When this login was and where from, which only the server can say.
-    login: Option<String>,
-    /// How many seconds the server has been up.
-    uptime: i64,
-    /// What the programs' files are called. See `manifest.rs`.
-    programs: String,
-    /// The songs audium has to start with.
-    songs: String,
-    /// What the machine's parts are called.
-    machine: String,
+    /// What to open.
+    visit: Visit,
+    /// What it is, for the loading screen.
+    title: String,
+    /// And what that is, in a sentence or two.
+    summary: String,
+    /// What the server knows and the terminal may be asked.
+    facts: Facts,
 ) -> impl IntoView {
     let input_ref = NodeRef::<html::Input>::new();
     let screen_ref = NodeRef::<html::Div>::new();
@@ -135,15 +135,9 @@ pub fn Terminal(
             )
         })
     });
-    let facts = Facts {
-        login,
-        uptime,
-        programs,
-        songs,
-    };
     let session = Session::new(facts, alt, screen_ref);
 
-    Effect::new(move |_| session.start(machine.clone()));
+    Effect::new(move |_| session.start(visit.clone()));
 
     // Measuring is also what gives the terminal its height, so this runs on
     // mount as well as when the screen changes size, which is what an on-screen
@@ -312,12 +306,8 @@ pub fn Terminal(
             // Says what this is, while there is nothing else to look at, and
             // after that to whoever asks the page.
             <header class="loading" class:unseen=running>
-                <h1>"swagsh"</h1>
-                <p>
-                    "A Linux shell I wrote in Rust, and this is the real one: a small Linux is \
-                     starting in your browser to run it. It is about 4 MB, and nothing you type \
-                     leaves this page."
-                </p>
+                <h1>{title}</h1>
+                <p>{summary}</p>
                 <Show when=move || !running()>
                     <Progress stage=session.stage/>
                 </Show>
@@ -496,7 +486,7 @@ const fn plain(key: &str) -> Press<'_> {
     }
 }
 
-/// How far along the machine is, or what went wrong with it.
+/// How far along the visit is, or what went wrong with it.
 #[component]
 fn Progress(stage: RwSignal<Stage>) -> impl IntoView {
     let percent = move || match stage.get() {
@@ -517,7 +507,8 @@ fn Progress(stage: RwSignal<Stage>) -> impl IntoView {
                         {problem}
                     </p>
                     <p>
-                        <a href="/tty">"try again"</a>
+                        // No address is this one, whichever page it is on.
+                        <a href="">"try again"</a>
                         ", or go "
                         <a href="/">"back to the front page"</a>
                         "."
@@ -532,7 +523,11 @@ fn Progress(stage: RwSignal<Stage>) -> impl IntoView {
                 aria-valuemax="100"
                 aria-valuenow=move || percent().to_string()
             >
-                <span class="gauge" aria-hidden="true">
+                <span
+                    class="gauge"
+                    class:gone=move || stage.get() == Stage::Opening
+                    aria-hidden="true"
+                >
                     {move || {
                         let done = usize::from(percent()) * BAR / 100;
                         "█".repeat(done) + &"░".repeat(BAR - done)
@@ -541,6 +536,7 @@ fn Progress(stage: RwSignal<Stage>) -> impl IntoView {
                 " "
                 <span class="dim">
                     {move || match stage.get() {
+                        Stage::Opening => "loading".to_owned(),
                         Stage::Fetching(percent) => format!("{percent}%"),
                         _ => "starting linux".to_owned(),
                     }}

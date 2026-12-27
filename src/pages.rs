@@ -17,7 +17,7 @@ pub use home::Home;
 pub use not_found::NotFound;
 pub use resume::Resume;
 pub use status::Status;
-pub use tty::Tty;
+pub use tty::{Audium, Tty};
 
 /// Asks for the text face early, on the pages set in it. Only the regular
 /// weight: it is what nearly everything is set in, and the other one can land a

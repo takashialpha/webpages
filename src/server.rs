@@ -4,6 +4,7 @@
 //! In the library rather than the binary, so `main.rs` is only an entry point.
 
 pub mod art;
+mod cache;
 pub mod diagnosis;
 pub mod github;
 mod logging;

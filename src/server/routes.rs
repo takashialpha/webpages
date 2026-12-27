@@ -18,7 +18,7 @@ use tower_http::services::ServeDir;
 use crate::app::{App, shell};
 use crate::seo::UNLISTED;
 
-use super::logging;
+use super::{cache, logging};
 
 pub fn router(options: LeptosOptions) -> Router {
     // The pages, read out of the app's own route table, so a page is served
@@ -63,6 +63,7 @@ pub fn router(options: LeptosOptions) -> Router {
         )
         // Everything under the site root, and the 404 page for anything else.
         .fallback(leptos_axum::file_and_error_handler(shell))
+        .layer(from_fn(cache::cache_control))
         .layer(from_fn(logging::log_request))
         .with_state(options)
 }

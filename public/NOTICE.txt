@@ -1,0 +1,21 @@
+takashialpha.com, and whose the things on it are.
+
+The site: AGPL-3.0-or-later.
+  https://github.com/takashialpha/webpages
+
+audium, as it runs in the browser: GPL-3.0-or-later.
+  https://takashialpha.com/bin/NOTICE.txt
+
+swagsh, and the Linux machine it runs on: several, one for each part.
+  https://takashialpha.com/vm/NOTICE.txt
+
+The songs that come with audium: in the public domain.
+  https://takashialpha.com/songs/NOTICE.txt
+
+Fira Sans, the font of the pages: SIL Open Font License 1.1.
+  https://takashialpha.com/fonts/fira-sans-LICENSE.txt
+
+The VGA font of the terminal, by VileR, with a few characters added:
+CC BY-SA 4.0.
+  https://takashialpha.com/fonts/vga-LICENSE.txt
+  https://takashialpha.com/fonts/vga-CHANGES.txt

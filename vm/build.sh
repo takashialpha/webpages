@@ -4,10 +4,12 @@
 # public/vm/.
 #
 # The kernel is compiled here, from kernel.org's source and vm/kernel.config.
-# busybox and its C library are Alpine's. swagsh is built from its repository,
-# or from a checkout named in $SWAGSH.
+# busybox and its C library are Alpine's. swagsh is its release on crates.io, or
+# a checkout named in $SWAGSH.
 set -eu
 
+# `just bump` is what moves this one.
+swagsh=1.0.3
 linux=6.18.71
 linux_sha256=d11c81147c62c5e79497a5b21c53e157cc76ffca768b677f52d8433664896536
 alpine=3.25.1
@@ -69,7 +71,7 @@ shell() {
     if [ -n "${SWAGSH:-}" ]; then
         set -- --path "$SWAGSH"
     else
-        set -- --git https://github.com/takashialpha/swagsh
+        set -- --version "=$swagsh"
     fi
     cargo install "$@" --locked --force --quiet --target "$target" \
         --target-dir "$work/swagsh-target" --root "$work/swagsh" swagsh
@@ -96,7 +98,8 @@ filesystem() {
         echo "file /bin/swagsh $work/swagsh/bin/swagsh 755 0 0"
         # Alpine's links are busybox's list of its own commands.
         find alpine -type l -lname /bin/busybox -printf 'slink /%P /bin/busybox 777 0 0\n'
-        for name in resume server audium tetris snake life stars; do
+        # What the page is asked for: two things to read, and every program.
+        for name in resume server $(ls "$root/bin"); do
             echo "slink /usr/bin/$name /bin/page 777 0 0"
         done
 
@@ -138,8 +141,11 @@ vgabios.bin dl/vgabios.bin
 kernel.bin kernel/arch/x86/boot/bzImage
 root.gz root.gz
 EOF
-    # Whose it all is, and where its source is. The licenses ask for that.
-    cp "$root/vm/NOTICE.txt" "$out/NOTICE.txt"
+    # Whose it all is, and where its source is. The licenses ask for that. The
+    # versions are the ones above, so it cannot name another.
+    sed -e "s/@swagsh@/$swagsh/g" -e "s/@linux@/$linux/g" -e "s/@v86@/$v86/g" \
+        -e "s/@bios@/$bios/g" -e "s/@alpine@/$alpine/g" -e "s/@branch@/${alpine%.*}/g" \
+        "$root/vm/NOTICE.txt" > "$out/NOTICE.txt"
     cp package/LICENSE "$out/v86-LICENSE.txt"
     cat "$out/hash.txt"
 }

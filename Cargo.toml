@@ -72,8 +72,8 @@ linkify = { version = "0" }
 # `Send`, on a browser that has one thread. Leptos wraps its own listeners the
 # same way. Already in the tree.
 send_wrapper = { version = "0", optional = true }
-# What the page tells the terminal goes into the document as json, by code the
-# `#[island]` macro writes against this. Already in the tree.
+# What the page tells the terminal goes into the document as json. Already in
+# the tree.
 serde = { version = "1", features = ["derive"] }
 # What the server binary uses directly: `macros` is `#[tokio::main]` and
 # `select!`, `net` is `TcpListener`, `signal` is the shutdown, `time` is how
@@ -196,11 +196,6 @@ opt-level = 'z'
 lto = true
 codegen-units = 1
 panic = "abort"
-
-# Used only by what the `#[island]` macro writes, which is not there to be seen
-# until it is expanded.
-[package.metadata.cargo-shear]
-ignored = ["serde"]
 
 # Where cargo-leptos puts what it builds, and what it builds it from. It erases
 # `site-root` on every build, so nothing may be kept there.

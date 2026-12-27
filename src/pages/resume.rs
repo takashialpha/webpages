@@ -33,7 +33,7 @@ pub fn Resume() -> impl IntoView {
                 // printers. The print styles in main.css lay the page out for
                 // paper. An attribute rather than an island, which would bring
                 // the whole wasm bundle here for one call.
-                <button class="print" type="button" onclick="window.print()">
+                <button class="button" type="button" onclick="window.print()">
                     "download pdf"
                 </button>
             </nav>

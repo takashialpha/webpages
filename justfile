@@ -34,12 +34,15 @@ guests:
         echo "$name: $hash" >> public/bin/hash.txt
         echo "public/bin/$name.$hash.wasm"
     done
+    # Whose audium is, and where the source of this very build is.
+    audium=$(sed -n 's/^audium = "=\(.*\)"$/\1/p' bin/audium/Cargo.toml)
+    sed "s/@audium@/${audium:-main}/g" bin/audium/NOTICE.txt > public/bin/NOTICE.txt
 
 # fetch the songs audium has to start with into public/
 songs:
     ./songs/build.sh
 
-# build the machine swagsh runs on into public/, from $SWAGSH or its repository
+# build the machine swagsh runs on into public/, with $SWAGSH or its release
 vm *parts:
     ./vm/build.sh {{ parts }}
 
@@ -88,6 +91,25 @@ og:
     chromium --headless --hide-scrollbars --allow-file-access-from-files \
         --force-device-scale-factor=1 --window-size=1200,630 \
         --screenshot=public/og.png design/og.html
+
+# move swagsh and audium to their latest releases on crates.io
+bump:
+    #!/bin/sh
+    set -eu
+    # From the index and not `cargo search`, which may answer with a prerelease
+    # or one that was withdrawn.
+    latest() {
+        found=$(curl -sSfL "https://index.crates.io/$(echo "$1" | cut -c1-2)/$(echo "$1" | cut -c3-4)/$1" |
+            grep '"yanked":false' | sed -nE 's/.*"vers":"([0-9.]+)".*/\1/p' | sort -V | tail -n 1)
+        [ -n "$found" ] || { echo "$1: no release found" >&2; exit 1; }
+        echo "$found"
+    }
+    swagsh=$(latest swagsh)
+    audium=$(latest audium)
+    sed -i "s/^swagsh=.*/swagsh=$swagsh/" vm/build.sh
+    sed -i "s/^audium = .*/audium = \"=$audium\"/" bin/audium/Cargo.toml
+    cargo update --quiet audium
+    echo "swagsh $swagsh, audium $audium"
 
 # throw away everything built
 clean:

@@ -13,6 +13,8 @@
 mod resume;
 mod server;
 
+use serde::{Deserialize, Serialize};
+
 use crate::program::{self, Kind};
 
 /// Ends an answer: end of transmission, which text has no use for.
@@ -23,7 +25,7 @@ const END: char = '\x04';
 const WIDEST: usize = 80;
 
 /// What the page knows that a request may be about.
-#[derive(Clone)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Facts {
     /// `Last login: ...`, if the server could tell where from.
     pub login: Option<String>,
@@ -51,6 +53,21 @@ pub enum Reply {
     Refused(String),
 }
 
+impl Facts {
+    /// Where a program is and what sort it is, or why it cannot be run.
+    ///
+    /// # Errors
+    ///
+    /// A message to print, when there is no such program.
+    pub fn program(&self, name: &str) -> Result<(String, Kind), String> {
+        let kind = program::kind(name)
+            .ok_or_else(|| format!("{name}: the page does not know that one"))?;
+        let url = program::url(&self.programs, name)
+            .ok_or_else(|| format!("{name}: not in this build of the site"))?;
+        Ok((url, kind))
+    }
+}
+
 impl Request {
     /// Reads a line the machine sent. `None` for one that is not a request.
     pub fn read(line: &str) -> Option<Self> {
@@ -67,10 +84,9 @@ impl Request {
             "login" => Reply::Said(facts.login.clone().unwrap_or_default()),
             "resume" => Reply::Said(resume::resume(cols)),
             "server" => Reply::Said(server::server(facts.uptime, cols)),
-            name => match (program::kind(name), program::url(&facts.programs, name)) {
-                (Some(kind), Some(url)) => Reply::Run(url, kind),
-                (Some(_), None) => Reply::Refused(format!("{name}: not in this build of the site")),
-                (None, _) => Reply::Refused(format!("{name}: the page does not know that one")),
+            name => match facts.program(name) {
+                Ok((url, kind)) => Reply::Run(url, kind),
+                Err(problem) => Reply::Refused(problem),
             },
         }
     }

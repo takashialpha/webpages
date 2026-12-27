@@ -18,8 +18,9 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
-# From `main`, at the commit in Cargo.lock: `cargo update audium` is what moves it.
-audium = { git = "https://github.com/takashialpha/audium" }
+# One release, and `just bump` is what moves it. To try a checkout, put
+# `{ path = "/path/to/audium" }` here for as long as that takes.
+audium = "=2.1.0"
 guest.workspace = true
 
 [lints]

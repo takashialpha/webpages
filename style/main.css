@@ -522,9 +522,19 @@ a:focus-visible,
   max-width: 38rem;
 }
 
-/* The way in. Big because it is the one thing on the page that works today,
-   and set in the console face so it says where it goes before it is clicked. */
+/* The ways in. Big because trying something is what the page is for, and set in
+   the console face so each says where it goes before it is clicked. */
+.doors {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: 1rem;
+}
+
 .door {
+  height: 100%;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -572,9 +582,8 @@ a:focus-visible,
   gap: 1rem;
 }
 
-/* A card that goes somewhere looks like it: lit, and lit further on hover. */
+/* It goes somewhere and looks like it: lit, and lit further on hover. */
 .card {
-  position: relative;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -587,7 +596,7 @@ a:focus-visible,
   transition: border-color 120ms ease;
 }
 
-a.card:hover {
+.card:hover {
   border-color: var(--accent);
   color: var(--fg);
 }
@@ -595,25 +604,6 @@ a.card:hover {
 .card-name {
   color: var(--bright);
   font-weight: 600;
-}
-
-/* One that does not exist yet stays in the background. */
-.card.soon {
-  border-color: var(--line);
-  color: var(--dim);
-}
-
-.card.soon .card-name {
-  color: var(--fg);
-}
-
-.badge {
-  position: absolute;
-  top: 1.25rem;
-  right: 1.5rem;
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 /* ── the feed ─────────────────────────────────────────────────────────────── */
@@ -655,6 +645,44 @@ a.card:hover {
 
 .item h2 a:hover {
   color: var(--link);
+}
+
+.releases {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* What and when on one line, and what that is under it. */
+.release {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 1rem;
+}
+
+.release-name {
+  justify-self: start;
+  text-decoration: none;
+}
+
+.release-name:hover {
+  text-decoration: underline;
+}
+
+.release-date {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.release-summary {
+  grid-column: 1 / -1;
+}
+
+.support p {
+  margin: 0.25rem 0 1rem;
 }
 
 .stats {
@@ -782,7 +810,9 @@ a.card:hover {
   color: var(--bright);
 }
 
-.print {
+/* Something to press, or a link that asks to be. */
+.button {
+  display: inline-block;
   padding: 0.5rem 1rem;
   border: 1px solid var(--accent);
   border-radius: 8px;
@@ -790,15 +820,16 @@ a.card:hover {
   color: var(--accent);
   font: inherit;
   font-size: 0.9375rem;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.print:hover {
+.button:hover {
   background: var(--accent);
   color: var(--bg);
 }
 
-.print:focus-visible {
+.button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }

@@ -1,0 +1,17 @@
+audium.*.wasm is audium, a music player for the terminal, built to run in the
+browser for https://takashialpha.com/audium and https://takashialpha.com/tty.
+
+audium @audium@. GPL-3.0-or-later.
+  https://github.com/takashialpha/audium/tree/v@audium@
+  license: https://www.gnu.org/licenses/gpl-3.0.txt
+
+What connects it to the page is bin/audium in the site's own repository, which
+is also how to build this file. AGPL-3.0-or-later.
+  https://github.com/takashialpha/webpages
+  license: https://www.gnu.org/licenses/agpl-3.0.txt
+
+The libraries both are built with are named, with their versions, in Cargo.lock
+in that repository, and each is under its own license.
+
+The other programs here, tetris, snake, life and stars, are the site's, under
+the site's license.

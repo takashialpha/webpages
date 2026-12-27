@@ -1,4 +1,5 @@
-//! The terminal, as a page of its own: swagsh, to be tried.
+//! The terminal, as pages of its own: swagsh, to be tried, and audium without
+//! the shell around it.
 
 use axum::http::HeaderValue;
 use axum::http::header::CACHE_CONTROL;
@@ -9,9 +10,10 @@ use leptos_meta::Link;
 
 use crate::clock;
 use crate::manifest::{MACHINE, PROGRAMS, SONGS};
+use crate::requests::Facts;
 use crate::seo::Seo;
 use crate::server::visitor;
-use crate::terminal::Terminal;
+use crate::terminal::{Terminal, Visit};
 
 #[component]
 pub fn Tty() -> impl IntoView {
@@ -31,8 +33,68 @@ pub fn Tty() -> impl IntoView {
                          read, songs to listen to and tetris to play."
             path="/tty"
         />
-        // The console font, asked for early because nothing here can be
-        // measured until it lands. See main.css and viewport.rs.
+        <Needs/>
+
+        <Terminal
+            visit=Visit::Machine(MACHINE.read(&options.site_root))
+            title="swagsh".to_owned()
+            summary="A Linux shell I wrote in Rust, and this is the real one: a small Linux is \
+                     starting in your browser to run it. It is about 4 MB, and nothing you type \
+                     leaves this page."
+                .to_owned()
+            facts=Facts {
+                login: visitor::login(),
+                uptime: clock::uptime_secs(),
+                ..facts(&options)
+            }
+        />
+    }
+}
+
+/// `audium`, for somebody who came for the music player and not for a shell.
+#[component]
+pub fn Audium() -> impl IntoView {
+    let options = expect_context::<LeptosOptions>();
+
+    view! {
+        <Seo
+            page="audium in the browser"
+            description="Try audium, a music player for the terminal written in Rust, without \
+                         installing it: a few songs to start with, and your own if you like, \
+                         which never leave your browser."
+            path="/audium"
+        />
+        <Needs/>
+
+        <Terminal
+            visit=Visit::Program("audium".to_owned())
+            title="audium".to_owned()
+            summary="A music player for the terminal that I wrote in Rust, running in your \
+                     browser. It has a few songs to start with. The ones you add stay in your \
+                     browser."
+                .to_owned()
+            facts=facts(&options)
+        />
+    }
+}
+
+/// What a program needs told, whichever page it is run from.
+fn facts(options: &LeptosOptions) -> Facts {
+    Facts {
+        programs: PROGRAMS.read(&options.site_root),
+        songs: SONGS.read(&options.site_root),
+        ..Facts::default()
+    }
+}
+
+/// What a page with a terminal on it asks for early.
+#[component]
+fn Needs() -> impl IntoView {
+    let options = expect_context::<LeptosOptions>();
+
+    view! {
+        // The console font, because nothing here can be measured until it
+        // lands. See main.css and viewport.rs.
         <Link
             rel="preload"
             href="/fonts/vga-2.woff2"
@@ -41,16 +103,9 @@ pub fn Tty() -> impl IntoView {
             crossorigin=""
         />
 
-        // The wasm bundle, on the one page with an island in it. In the document
-        // shell it would be on every page, and it is most of what a page weighs.
-        <HydrationScripts options=options.clone() islands=true/>
-
-        <Terminal
-            login=visitor::login()
-            uptime=clock::uptime_secs()
-            programs=PROGRAMS.read(&options.site_root)
-            songs=SONGS.read(&options.site_root)
-            machine=MACHINE.read(&options.site_root)
-        />
+        // The wasm bundle, on the only pages with an island in them. In the
+        // document shell it would be on every page, and it is most of what a
+        // page weighs.
+        <HydrationScripts options islands=true/>
     }
 }

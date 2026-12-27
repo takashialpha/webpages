@@ -50,6 +50,9 @@ jobs:
             target/vm/kernel/usr/gen_init_cpio
             target/vm/kernel/arch/x86/boot/bzImage
           key: vm-${{ hashFiles('vm/build.sh', 'vm/kernel.config') }}
+          # Any earlier one will do: the script knows whether the kernel in it
+          # is still the right one, and a new swagsh changes the script too.
+          restore-keys: vm-
 
       - name: Songs cache
         uses: actions/cache@v5

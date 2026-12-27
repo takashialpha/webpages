@@ -9,23 +9,57 @@ ORIGIN='http://[::1]:3000'
 
 [ "$EUID" -eq 0 ] || exec sudo -- "$0" "$@"
 
+# Says which files on this machine are not the ones this release came with. Only
+# says: replacing the unit or the proxy's config is not something to find out
+# about afterwards.
+#
+# compare <file in deploy/> <where it is installed> <what to run after>
+compare() {
+    local new="$ROOT/deploy/$1" old=$2 after=$3
+    # Not kept yet: the last deploy was by an older one of these.
+    [ -f "$new" ] || return 0
+    cmp -s "$new" "$old" && return 0
+    [ "$OUTDATED" -eq 1 ] || echo "these are not the ones this release came with:" >&2
+    OUTDATED=1
+    if [ -e "$old" ]; then
+        printf '\n  %s\n    diff %s %s\n' "$old" "$old" "$new" >&2
+    else
+        printf '\n  %s, which is not there\n' "$old" >&2
+    fi
+    printf '    sudo cp %s %s%s\n' "$new" "$old" "${after:+ && $after}" >&2
+}
+
+outdated() {
+    local caddyfile=/etc/caddy/Caddyfile
+    # Wherever this site's part of it is, on a machine that has others.
+    grep -qsF 'takashialpha.com {' "$caddyfile" \
+        || caddyfile=$(grep -rlsF 'takashialpha.com {' /etc/caddy | head -n 1) || true
+    OUTDATED=0
+    compare deploy-webpages /usr/local/bin/deploy-webpages ""
+    compare webpages.service /etc/systemd/system/webpages.service \
+        "sudo systemctl daemon-reload && sudo systemctl restart webpages"
+    compare Caddyfile "${caddyfile:-/etc/caddy/Caddyfile}" "sudo systemctl reload caddy"
+}
+
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
-curl -fsSL "$BASE/$ASSET"        -o "$TMP/$ASSET"
+# The checksum first: it is all there is to fetch when nothing has changed.
 curl -fsSL "$BASE/$ASSET.sha256" -o "$TMP/$ASSET.sha256"
-( cd "$TMP" && sha256sum -c --status "$ASSET.sha256" )
-
 NEW=$(cut -d' ' -f1 < "$TMP/$ASSET.sha256")
 if [ -f "$ROOT/.deployed" ] && [ "$(cat "$ROOT/.deployed")" = "$NEW" ]; then
     echo "already at ${NEW:0:12}, nothing to do"
+    outdated
     exit 0
 fi
+
+curl -fsSL "$BASE/$ASSET" -o "$TMP/$ASSET"
+( cd "$TMP" && sha256sum -c --status "$ASSET.sha256" )
 
 tar -C "$TMP" -xzf "$TMP/$ASSET"
 
 # Leptos resolves the hashed bundle names through hash.txt and looks for it
 # beside the binary. Without it every render panics and nothing is served.
-for f in webpages hash.txt site; do
+for f in webpages hash.txt site deploy; do
     [ -e "$TMP/$f" ] || { echo "archive is missing $f" >&2; exit 1; }
 done
 
@@ -49,6 +83,11 @@ install -m 0755 "$TMP/webpages" "$ROOT/next/webpages"
 install -m 0644 "$TMP/hash.txt" "$ROOT/next/hash.txt"
 cp -a "$TMP/site" "$ROOT/next/site"
 chmod -R a+rX "$ROOT/next"
+
+# Kept, to say which of them this machine has an old copy of. Not with the
+# release, because they are what to look at if it turns out not to work.
+rm -rf "$ROOT/deploy"
+cp -a "$TMP/deploy" "$ROOT/deploy"
 
 HAD_CURRENT=0
 [ -e "$ROOT/current" ] && { mv "$ROOT/current" "$ROOT/prev"; HAD_CURRENT=1; }
@@ -113,7 +152,10 @@ if healthy; then
     echo "$NEW" > "$ROOT/.deployed"
     rm -rf "$ROOT/prev"
     echo "deployed ${NEW:0:12}"
+    outdated
 else
+    # Before going back, since an old unit may well be why.
+    outdated
     if [ "$HAD_CURRENT" -eq 1 ]; then
         echo "health check failed, rolling back" >&2
         rm -rf "$ROOT/current"

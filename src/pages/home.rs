@@ -1,37 +1,56 @@
 //! The front page: who this is, the ways in, and a feed.
 //!
-//! The terminal is the big way in; the rest are cards. One that is not ready
-//! yet is listed already and says so, rather than being a link that goes
-//! nowhere.
+//! What can be tried is a big door each; the rest are cards.
 //!
-//! The feed is what is going on, read off things rather than posted: numbers
-//! from GitHub, and some ASCII art, read off the server's disk.
-//! An item with nothing to show is left out, not shown empty.
+//! The feed is what is going on, read off things rather than posted: the last
+//! releases and some numbers from GitHub, and at the end some ASCII art, read
+//! off the server's disk. An item with nothing to show is left out, not shown
+//! empty. The one that is written is the one that asks for something.
 
 use leptos::prelude::*;
 
 use super::TextFont;
+use crate::resume::RESUME;
 use crate::seo::{Graph, Seo};
 use crate::server::{art, github};
+
+/// What a project's repository is under.
+const GITHUB: &str = "https://github.com/";
+
+/// Where to give. The same place the `FUNDING.yaml` in each repository says.
+const SPONSOR: &str = "https://github.com/sponsors/takashialpha";
 
 /// Somewhere else at takashialpha.com.
 struct Place {
     name: &'static str,
     summary: &'static str,
-    /// `None` until it exists.
-    href: Option<&'static str>,
+    href: &'static str,
 }
+
+/// What there is to try, and it runs right there.
+const DOORS: &[Place] = &[
+    Place {
+        name: "try swagsh",
+        summary: "my Linux shell, on a real Linux in your browser",
+        href: "/tty",
+    },
+    Place {
+        name: "try audium",
+        summary: "my terminal music player, with a few songs to start with",
+        href: "/audium",
+    },
+];
 
 const PLACES: &[Place] = &[
     Place {
         name: "resume",
         summary: "the resume, to read or to print",
-        href: Some("/resume"),
+        href: "/resume",
     },
     Place {
         name: "status",
         summary: "how everything here is doing",
-        href: Some("/status"),
+        href: "/status",
     },
 ];
 
@@ -48,16 +67,11 @@ pub fn Home() -> impl IntoView {
                 <p class="intro">{crate::INTRO}</p>
             </header>
 
-            <a class="door" href="/tty">
-                <span class="door-name">"try swagsh"</span>
-                <span class="door-summary">"my Linux shell, written in Rust, running for real in your browser"</span>
-            </a>
+            <ul class="doors">{DOORS.iter().map(door).collect_view()}</ul>
 
-            <ul class="places">
-                {PLACES.iter().map(|place| view! { <li>{card(place)}</li> }).collect_view()}
-            </ul>
+            <ul class="places">{PLACES.iter().map(card).collect_view()}</ul>
 
-            <section class="feed">{github()}{art()}</section>
+            <section class="feed">{releases()} {support()} {numbers()} {art()}</section>
 
             <footer class="foot">
                 <a href="https://github.com/takashialpha" target="_blank" rel="noreferrer">
@@ -70,38 +84,95 @@ pub fn Home() -> impl IntoView {
                 >
                     "source"
                 </a>
+                <a href=SPONSOR target="_blank" rel="noreferrer">
+                    "sponsor"
+                </a>
+                <a href="/NOTICE.txt">"licenses"</a>
             </footer>
         </main>
     }
 }
 
-/// A place as a card: a link when it exists, a promise when it does not.
-fn card(place: &Place) -> AnyView {
-    place.href.map_or_else(
-        || {
-            view! {
-                <div class="card soon">
-                    <span class="card-name">{place.name}</span>
-                    <span class="card-summary">{place.summary}</span>
-                    <span class="badge">"soon"</span>
-                </div>
-            }
-            .into_any()
-        },
-        |href| {
-            view! {
-                <a class="card" href=href>
-                    <span class="card-name">{place.name}</span>
-                    <span class="card-summary">{place.summary}</span>
-                </a>
-            }
-            .into_any()
-        },
-    )
+fn door(place: &Place) -> impl IntoView {
+    view! {
+        <li>
+            <a class="door" href=place.href>
+                <span class="door-name">{place.name}</span>
+                <span class="door-summary">{place.summary}</span>
+            </a>
+        </li>
+    }
+}
+
+fn card(place: &Place) -> impl IntoView {
+    view! {
+        <li>
+            <a class="card" href=place.href>
+                <span class="card-name">{place.name}</span>
+                <span class="card-summary">{place.summary}</span>
+            </a>
+        </li>
+    }
+}
+
+/// The last release of each project, once GitHub has said. What a project is
+/// comes from the resume, so it is described once.
+fn releases() -> Option<impl IntoView> {
+    let releases = github::stats().releases;
+    (!releases.is_empty()).then(|| {
+        view! {
+            <article class="item">
+                <h2>"latest releases"</h2>
+                <ul class="releases">{releases.into_iter().map(release).collect_view()}</ul>
+            </article>
+        }
+    })
+}
+
+fn release(release: github::Release) -> impl IntoView {
+    let name = release.name();
+    let summary = RESUME
+        .projects
+        .iter()
+        .find(|project| {
+            project.href.and_then(|href| href.strip_prefix(GITHUB)) == Some(release.repo)
+        })
+        .map(|project| project.summary);
+    view! {
+        <li class="release">
+            <a class="release-name" href=release.url target="_blank" rel="noreferrer">
+                {name}
+                " "
+                {release.version}
+            </a>
+            <time class="release-date" datetime=release.date.clone()>
+                {release.date.clone()}
+            </time>
+            <span class="release-summary">{summary}</span>
+        </li>
+    }
+}
+
+/// Asking, in as many words. It goes beside the work it is for, and not next to
+/// the art, which is not what anybody would be giving to.
+fn support() -> impl IntoView {
+    view! {
+        <article class="item support">
+            <h2>"support my work"</h2>
+            <p>
+                "swagsh, audium and this site are free and open source. if you use them, or just \
+                 like that they exist, please consider a donation: it helps me keep working on \
+                 them."
+            </p>
+            <a class="button" href=SPONSOR target="_blank" rel="noreferrer">
+                "donate on github sponsors"
+            </a>
+        </article>
+    }
 }
 
 /// The GitHub numbers, once GitHub has given them. See `crate::server::github`.
-fn github() -> Option<impl IntoView> {
+fn numbers() -> Option<impl IntoView> {
     let github::Stats {
         commits: Some(commits),
         stars: Some(stars),

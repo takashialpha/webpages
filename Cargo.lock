@@ -209,7 +209,8 @@ dependencies = [
 [[package]]
 name = "audium"
 version = "2.1.0"
-source = "git+https://github.com/takashialpha/audium#06d1038da15e8fe3eca3f85eec7ae9fd21ac7319"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ae692cc4c0b5a1b95622b7d6d75bd24d7131faaaccaafc0d7f269f6747f8d47a"
 dependencies = [
  "anyhow",
  "clap",

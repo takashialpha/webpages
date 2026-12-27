@@ -4,9 +4,9 @@
 [![Leptos](https://img.shields.io/badge/Leptos-ef3939?style=flat-square&labelColor=11111b)](https://github.com/leptos-rs/leptos)
 [![Axum](https://img.shields.io/badge/Axum-cba6f7?style=flat-square&labelColor=11111b)](https://github.com/tokio-rs/axum)
 
-My personal site, live at **[takashialpha.com](https://takashialpha.com)**. It opens on a front page, and from there into `/tty`, which is [swagsh](https://github.com/takashialpha/swagsh), my Linux shell, running for real in the browser. Rust on [Leptos](https://github.com/leptos-rs/leptos) and [Axum](https://github.com/tokio-rs/axum), rendered on the server and hydrated in the browser.
+My personal site, live at **[takashialpha.com](https://takashialpha.com)**. It opens on a front page, and from there into two things to try in the browser: `/tty`, which is [swagsh](https://github.com/takashialpha/swagsh), my Linux shell, running for real, and `/audium`, which is [audium](https://github.com/takashialpha/audium), my music player. Rust on [Leptos](https://github.com/leptos-rs/leptos) and [Axum](https://github.com/tokio-rs/axum), rendered on the server and hydrated in the browser.
 
-The pages are listed once, in the app's route table. The server serves exactly those and the sitemap lists exactly those. They are built as Leptos islands: every page is the server's markup, and only the terminal runs in the browser, so it is the whole wasm bundle and `/tty` is the only page that loads it.
+The pages are listed once, in the app's route table. The server serves exactly those and the sitemap lists exactly those. They are built as Leptos islands: every page is the server's markup, and only the terminal runs in the browser, so it is the whole wasm bundle and only the two pages with one load it.
 
 Why any of it works the way it does is in the code, next to the thing it explains. This file is what the site does and how to run it.
 
@@ -20,9 +20,9 @@ The visitor is `guest`, with a home directory and busybox for the usual commands
 
 The login banner ends the way ssh's does, with the time and your public address. The address is the one Cloudflare passes along in `CF-Connecting-IP`; it is put on your page and kept nowhere, and without that header, as in a local run, the line is left out.
 
-**audium, with something to play.** `audium` in the tty is [audium](https://github.com/takashialpha/audium), my music player: the same crate its own command is built from, with the browser for a sound card and a disk. It comes with three songs, all in the public domain, and `f` imports the visitor's own. Those are kept in their browser, playlists and edits included, and never sent anywhere. It goes on playing in a tab nobody is looking at. `bin/audium` is the program, `src/jukebox.rs` is what plays and keeps, and `songs/build.sh` is where the three come from.
+**audium, with something to play.** `/audium` opens it straight away, about 1 MB and no Linux to wait for, and `audium` in the tty is the same thing. It is the same crate its own command is built from, with the browser for a sound card and a disk. It comes with three songs, all in the public domain, and `f` imports the visitor's own. Those are kept in their browser, playlists and edits included, and never sent anywhere. It goes on playing in a tab nobody is looking at. `bin/audium` is the program, `src/jukebox.rs` is what plays and keeps, and `songs/build.sh` is where the three come from.
 
-**A feed on the front page.** Read off things rather than posted. The GitHub card has the past year's commit count and the stars on the pinned repositories, which the server asks GitHub for every six hours and keeps in memory; the pinned repositories are listed in `src/server/github.rs`, since pins are only in GitHub's GraphQL API, which wants a token. The art card is some ASCII art of mine, read off the server's disk from `ART_PATH` on every render, so editing the file is how it changes. An item with nothing to show is left out rather than shown empty.
+**A feed on the front page.** Read off things rather than posted. First the last release of each project, then the past year's commit count and the stars on the pinned repositories, all of which the server asks GitHub for every six hours and keeps in memory; both lists of repositories are in `src/server/github.rs`, since pins are only in GitHub's GraphQL API, which wants a token. Between them is where to donate. The art card, last, is some ASCII art of mine, read off the server's disk from `ART_PATH` on every render, so editing the file is how it changes. An item with nothing to show is left out rather than shown empty.
 
 **A status page.** `/status` lists the services, how long each has been up and what it runs, then what the server finds when it checks itself: the site root, the hash file, GitHub. It is also the health check: it answers 503 when a check finds the site broken, it is never cached, and the deploy script's last check is that it answers 200. It asks search engines to leave it out, and the sitemap does.
 
@@ -52,11 +52,13 @@ just check   # what CI runs: fmt, clippy for ssr, hydrate and the programs, unus
 
 One site takes a few builds. `just guests` builds the programs, which compile for a different target, `just songs` fetches the songs audium has to start with, and `just vm` builds the machine; each hashes its filenames and leaves a `hash.txt` in `public/`, and cargo-leptos copies that into the site. Build with `just build` rather than `cargo leptos build` on its own, or `/tty` has nothing to start.
 
-`just vm` compiles a kernel, so it wants a C compiler, `make`, `flex`, `bison` and `bc`, and takes a few minutes the first time; after that only what changed. `just vm filesystem publish` is the quick one after editing `vm/root`. swagsh is fetched from the `main` branch of its repository, so there is nothing else to clone. To try changes of your own to it, say where your checkout is:
+`just vm` compiles a kernel, so it wants a C compiler, `make`, `flex`, `bison` and `bc`, and takes a few minutes the first time; after that only what changed. `just vm filesystem publish` is the quick one after editing `vm/root`. swagsh comes from crates.io, so there is nothing else to clone. To try changes of your own to it, say where your checkout is:
 
 ```sh
 SWAGSH=/path/to/swagsh just serve
 ```
+
+swagsh and audium are each pinned to one release, swagsh in `vm/build.sh` and audium in `bin/audium/Cargo.toml`, so a build of a commit is always the same two. `just bump` moves both to their latest release on crates.io, and what it changed is there to look at and commit.
 
 ## Deploying
 
@@ -87,7 +89,9 @@ sudo caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile.new &&
   sudo systemctl reload caddy
 ```
 
-The script updates the site and nothing else, so do this again when a file in `deploy/` changes.
+The script updates the site and nothing else. When this machine's copy of the script, the unit or the proxy's config is not the one the release came with, it says so at the end, with the command that replaces it. The release's own copies are in `/opt/webpages/deploy`.
+
+How long anything may be cached is the server's to say and not the proxy's: a year for what is named after its contents, a month for the fonts and the icons, and not at all for the pages or for something that is not there. `src/server/cache.rs` is all of it.
 
 To do it by hand, copy the binary, `target/release/hash.txt` and `target/site` to the host, keep `hash.txt` next to the binary, and set:
 
@@ -130,7 +134,7 @@ A workspace: the site at the root, the programs under `bin/`, one crate each, an
 
 Every member takes `[workspace.lints]`, so the programs are held to the same rules as the site. `unsafe_code` is denied rather than forbidden there, because a guest has to declare and call its wasm imports; the site forbids it outright at its crate roots. `default-members` is the site alone, so a plain `cargo build` never tries to link a program for the host.
 
-Inside `src/`, a module with enough going on has the rest beside it: `pages.rs` has one module per page, `resume.rs` the resume's words and its print button, `server.rs` the routes, logging and shutdown, `terminal.rs` the visit and the screen a program takes, `requests.rs` what the machine asks of the page, `wasi.rs` the host state and the import object, `jukebox.rs` the player and the shelf audium has in the page. `machine.rs` puts the emulator together, `console.rs` turns what the shell prints into something to draw, and `keys.rs` turns keys into what a shell reads.
+Inside `src/`, a module with enough going on has the rest beside it: `pages.rs` has one module per page, or two for the two terminals, `resume.rs` the resume's words and its print button, `server.rs` the routes, logging and shutdown, `terminal.rs` the visit and the screen a program takes, `requests.rs` what the machine asks of the page, `wasi.rs` the host state and the import object, `jukebox.rs` the player and the shelf audium has in the page. `machine.rs` puts the emulator together, `console.rs` turns what the shell prints into something to draw, and `keys.rs` turns keys into what a shell reads.
 
 ## Writing a program
 
@@ -146,7 +150,7 @@ Export `frame` to draw one frame at a time, given the milliseconds since the las
 
 Keys arrive as the bytes a terminal would send, escape sequences included, so an arrow is `esc [ A`. `lib/guest` wraps all of this: the imports, a keyboard that puts those sequences back together, and the chrome the programs draw the same way.
 
-To add one, make a directory under `bin/`, which the workspace and `just guests` both glob, and add it to `PROGRAMS` in `src/program.rs`, as a picture or as an app, and to the machine's commands in `vm/build.sh`. The filenames carry a content hash, so a changed program gets a new URL and can be cached forever; the server reads `hash.txt` once and hands the names to the terminal.
+To add one, make a directory under `bin/`, which the workspace and `just guests` both glob, and add it to `PROGRAMS` in `src/program.rs`, as a picture or as an app, and `just vm filesystem publish` gives the machine a command for it. The filenames carry a content hash, so a changed program gets a new URL and can be cached forever; the server reads `hash.txt` once and hands the names to the terminal.
 
 ## Fonts
 
@@ -156,4 +160,4 @@ The cell is 8 wide by 16 tall, so the font is only perfectly crisp at multiples 
 
 ## License
 
-Licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). The machine is other people's work under their own licenses, served with it as `/vm/NOTICE.txt` and kept in [`vm/NOTICE.txt`](vm/NOTICE.txt). The songs are in the public domain, and `/songs/NOTICE.txt` says whose they were.
+Licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). audium, as it is served, is under the GPL, and `/bin/NOTICE.txt` says so and where the source of that very version is. The machine is other people's work under their own licenses, which `/vm/NOTICE.txt` lists. The songs are in the public domain, and `/songs/NOTICE.txt` says whose they were. `/NOTICE.txt`, linked from the front page, is the way to all of them.
