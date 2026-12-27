@@ -13,8 +13,9 @@ A colour means one thing everywhere. There is one palette, and paper gives its o
 | `--bright` | headings, names, what was typed | white |
 | `--dim` | text that matters less: labels, notes, timestamps | grey |
 | `--line` | borders and rules, never text | dark grey |
-| `--accent` | the site's own colour: section headings, the way into the tty, buttons, "ok", the icon | soft green |
+| `--accent` | the site's own colour: section headings, swagsh, buttons, "ok", the icon | soft green |
 | `--link` | a link in running text | cyan |
+| `--audium` | audium, on its card: the accent of its own default theme | light blue |
 | `--dir` | a directory in `ls`, blue in the shell | blue |
 | `--err` | errors, "failing" | red |
 | `--c0` to `--c15` | the sixteen a program draws with | the VGA hardware colours |

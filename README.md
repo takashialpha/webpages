@@ -22,7 +22,7 @@ The login banner ends the way ssh's does, with the time and your public address.
 
 **audium, with something to play.** `/audium` opens it straight away, about 1 MB and no Linux to wait for, and `audium` in the tty is the same thing. It is the same crate its own command is built from, with the browser for a sound card and a disk. It comes with three songs, all in the public domain, and `f` imports the visitor's own. Those are kept in their browser, playlists and edits included, and never sent anywhere. It goes on playing in a tab nobody is looking at. `bin/audium` is the program, `src/jukebox.rs` is what plays and keeps, and `songs/build.sh` is where the three come from.
 
-**A feed on the front page.** Read off things rather than posted. First the last release of each project, then the past year's commit count and the stars on the pinned repositories, all of which the server asks GitHub for every six hours and keeps in memory; both lists of repositories are in `src/server/github.rs`, since pins are only in GitHub's GraphQL API, which wants a token. Between them is where to donate. The art card, last, is some ASCII art of mine, read off the server's disk from `ART_PATH` on every render, so editing the file is how it changes. An item with nothing to show is left out rather than shown empty.
+**A front page that is a feed.** The two things to try, the resume, and how the site is doing, with a card each, and then what is read off things rather than posted. First the last release of each project, then the past year's commit count and the stars on the pinned repositories, all of which the server asks GitHub for every six hours and keeps in memory; both lists of repositories are in `src/server/github.rs`, since pins are only in GitHub's GraphQL API, which wants a token. Between them is where to donate. The art card, last, is some ASCII art of mine, read off the server's disk from `ART_PATH` on every render, so editing the file is how it changes. An item with nothing to show is left out rather than shown empty.
 
 **A status page.** `/status` lists the services, how long each has been up and what it runs, then what the server finds when it checks itself: the site root, the hash file, GitHub. It is also the health check: it answers 503 when a check finds the site broken, it is never cached, and the deploy script's last check is that it answers 200. It asks search engines to leave it out, and the sitemap does.
 
@@ -62,7 +62,7 @@ swagsh and audium are each pinned to one release, swagsh in `vm/build.sh` and au
 
 ## Deploying
 
-Every push to `main` publishes a rolling [`build`](https://github.com/takashialpha/webpages/releases/tag/build) release with `webpages-x86_64-linux.tar.gz` and its `.sha256`. There are no version tags; the latest build is whatever is in `main`.
+Every push to `main` that passes CI publishes a rolling [`build`](https://github.com/takashialpha/webpages/releases/tag/build) release with `webpages-x86_64-linux.tar.gz` and its `.sha256`. There are no version tags; the latest build is whatever is in `main`.
 
 Extract the archive whole. The binary, `hash.txt` and the `site` directory are one build and move together, and `hash.txt` has to stay **beside the binary**, not under the site root. Leave it behind and the process starts, then panics on the first render and serves nothing, which a proxy reports as a 502. `LEPTOS_HASH_FILE_NAME` can point at it if your layout cannot keep the two adjacent.
 

@@ -21,6 +21,26 @@ pub enum Health {
     Down,
 }
 
+impl Health {
+    /// The whole site in a few words, when this is the worst of it.
+    pub const fn summary(self) -> &'static str {
+        match self {
+            Self::Ok => "everything is working",
+            Self::Degraded => "working, with something missing",
+            Self::Down => "broken",
+        }
+    }
+
+    /// What the stylesheet calls it.
+    pub const fn class(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Degraded => "degraded",
+            Self::Down => "down",
+        }
+    }
+}
+
 pub struct Finding {
     pub name: &'static str,
     pub health: Health,

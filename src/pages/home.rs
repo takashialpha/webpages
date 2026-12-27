@@ -1,17 +1,21 @@
 //! The front page: who this is, the ways in, and a feed.
 //!
-//! What can be tried is a big door each; the rest are cards.
+//! A card each, one under the other. What can be tried comes first, in a colour
+//! of its own.
 //!
 //! The feed is what is going on, read off things rather than posted: the last
 //! releases and some numbers from GitHub, and at the end some ASCII art, read
 //! off the server's disk. An item with nothing to show is left out, not shown
 //! empty. The one that is written is the one that asks for something.
 
+use leptos::config::LeptosOptions;
 use leptos::prelude::*;
 
 use super::TextFont;
+use crate::clock;
 use crate::resume::RESUME;
 use crate::seo::{Graph, Seo};
+use crate::server::diagnosis::{diagnose, overall};
 use crate::server::{art, github};
 
 /// What a project's repository is under.
@@ -20,37 +24,34 @@ const GITHUB: &str = "https://github.com/";
 /// Where to give. The same place the `FUNDING.yaml` in each repository says.
 const SPONSOR: &str = "https://github.com/sponsors/takashialpha";
 
-/// Somewhere else at takashialpha.com.
-struct Place {
+/// Something to try, which runs right there.
+struct Door {
     name: &'static str,
     summary: &'static str,
+    note: &'static str,
     href: &'static str,
+    /// A character of the console font.
+    icon: &'static str,
+    /// Its own colour, by the class that sets it.
+    class: &'static str,
 }
 
-/// What there is to try, and it runs right there.
-const DOORS: &[Place] = &[
-    Place {
+const DOORS: &[Door] = &[
+    Door {
         name: "try swagsh",
-        summary: "my Linux shell, on a real Linux in your browser",
+        summary: "my Linux shell, written in Rust, running for real in your browser",
+        note: "a whole small Linux, about 4 MB",
         href: "/tty",
+        icon: "$",
+        class: "door",
     },
-    Place {
+    Door {
         name: "try audium",
         summary: "my terminal music player, with a few songs to start with",
+        note: "about 1 MB, best with a keyboard",
         href: "/audium",
-    },
-];
-
-const PLACES: &[Place] = &[
-    Place {
-        name: "resume",
-        summary: "the resume, to read or to print",
-        href: "/resume",
-    },
-    Place {
-        name: "status",
-        summary: "how everything here is doing",
-        href: "/status",
+        icon: "♪",
+        class: "door audium",
     },
 ];
 
@@ -67,9 +68,11 @@ pub fn Home() -> impl IntoView {
                 <p class="intro">{crate::INTRO}</p>
             </header>
 
-            <ul class="doors">{DOORS.iter().map(door).collect_view()}</ul>
-
-            <ul class="places">{PLACES.iter().map(card).collect_view()}</ul>
+            <ul class="cards">
+                {DOORS.iter().map(|way| view! { <li>{door(way)}</li> }).collect_view()}
+                <li>{resume()}</li>
+                <li>{status()}</li>
+            </ul>
 
             <section class="feed">{releases()} {support()} {numbers()} {art()}</section>
 
@@ -93,25 +96,54 @@ pub fn Home() -> impl IntoView {
     }
 }
 
-fn door(place: &Place) -> impl IntoView {
+fn door(door: &Door) -> impl IntoView {
     view! {
-        <li>
-            <a class="door" href=place.href>
-                <span class="door-name">{place.name}</span>
-                <span class="door-summary">{place.summary}</span>
-            </a>
-        </li>
+        <a class=format!("card {}", door.class) href=door.href>
+            <span class="card-icon" aria-hidden="true">
+                {door.icon}
+            </span>
+            <span class="card-body">
+                <span class="card-name">{door.name}</span>
+                <span>{door.summary}</span>
+                <span class="card-note">{door.note}</span>
+            </span>
+        </a>
     }
 }
 
-fn card(place: &Place) -> impl IntoView {
+/// The resume, by its own first line and what it is about.
+fn resume() -> impl IntoView {
     view! {
-        <li>
-            <a class="card" href=place.href>
-                <span class="card-name">{place.name}</span>
-                <span class="card-summary">{place.summary}</span>
-            </a>
-        </li>
+        <a class="card" href="/resume">
+            <span class="card-icon" aria-hidden="true">
+                "¶"
+            </span>
+            <span class="card-body">
+                <span class="card-name">"resume"</span>
+                <span>{RESUME.headline}</span>
+                <span class="card-note">"to read, or to save as a pdf"</span>
+            </span>
+        </a>
+    }
+}
+
+/// What the status page would say, in a line.
+fn status() -> impl IntoView {
+    let health = overall(&diagnose(&expect_context::<LeptosOptions>()));
+    view! {
+        <a class=format!("card {}", health.class()) href="/status">
+            <span class="card-icon" aria-hidden="true">
+                <span class="dot"></span>
+            </span>
+            <span class="card-body">
+                <span class="card-name">"status"</span>
+                <span>{health.summary()}</span>
+                <span class="card-note">
+                    "up " {clock::format_duration(clock::uptime_secs())} ", build "
+                    {crate::short_build()}
+                </span>
+            </span>
+        </a>
     }
 }
 

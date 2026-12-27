@@ -1,8 +1,11 @@
 name: CI
 
 on:
+  # Not on main: the release runs all of this first, and waits for it.
   push:
+    branches-ignore: [main]
   pull_request:
+  workflow_call:
   workflow_dispatch:
   schedule:
     - cron: "0 0 * * 0"

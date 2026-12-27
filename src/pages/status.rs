@@ -29,12 +29,6 @@ pub fn Status() -> impl IntoView {
         }
     }
 
-    let summary = match health {
-        Health::Ok => "everything is working",
-        Health::Degraded => "working, with something missing",
-        Health::Down => "broken",
-    };
-
     view! {
         <Seo
             page="status"
@@ -53,9 +47,9 @@ pub fn Status() -> impl IntoView {
 
             <header>
                 <h1>"status"</h1>
-                <p class=format!("overall {}", class(health))>
+                <p class=format!("overall {}", health.class())>
                     <span class="dot"></span>
-                    {summary}
+                    {health.summary()}
                 </p>
                 <p class="checked">"checked " {clock::format_utc(clock::now_millis())}</p>
             </header>
@@ -124,7 +118,7 @@ fn build() -> AnyView {
 
 fn check(finding: Finding) -> impl IntoView {
     view! {
-        <li class=format!("check {}", class(finding.health))>
+        <li class=format!("check {}", finding.health.class())>
             <span class="dot"></span>
             <span class="check-name">{finding.name}</span>
             <span class="check-state">{word(finding.health)}</span>
@@ -139,13 +133,5 @@ const fn word(health: Health) -> &'static str {
         Health::Ok => "ok",
         Health::Degraded => "degraded",
         Health::Down => "failing",
-    }
-}
-
-const fn class(health: Health) -> &'static str {
-    match health {
-        Health::Ok => "ok",
-        Health::Degraded => "degraded",
-        Health::Down => "down",
     }
 }

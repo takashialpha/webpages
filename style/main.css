@@ -56,6 +56,7 @@
   --dir: #6a6aff;
   --err: #ff5555;
   --link: #55ffff;
+  --audium: #64b4ff;
 
   /* The sixteen a program draws with, in the order every terminal numbers
      them. These are the vga hardware colours. */
@@ -522,88 +523,141 @@ a:focus-visible,
   max-width: 38rem;
 }
 
-/* The ways in. Big because trying something is what the page is for, and set in
-   the console face so each says where it goes before it is clicked. */
-.doors {
+/* The ways in, one under the other, the same as the feed below them. */
+.cards {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
-  gap: 1rem;
-}
-
-.door {
-  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 1.75rem 2rem;
-  border: 2px solid var(--accent);
-  border-radius: 12px;
-  color: var(--bright);
-  text-decoration: none;
-  transition:
-    background 120ms ease,
-    color 120ms ease;
-}
-
-.door:hover {
-  background: var(--accent);
-  color: var(--bg);
-}
-
-.door-name {
-  font-family: "VGA", ui-monospace, monospace;
-  font-size: 2rem;
-  line-height: 1;
-}
-
-.door-name::before {
-  content: "$ ";
-  color: var(--accent);
-}
-
-.door:hover .door-name::before {
-  color: var(--bg);
-}
-
-.door-summary {
-  color: inherit;
-  opacity: 0.8;
-}
-
-.places {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
   gap: 1rem;
 }
 
-/* It goes somewhere and looks like it: lit, and lit further on hover. */
+/* It goes somewhere and looks like it: an arrow, and everything that has a
+   colour lights up under the pointer. `--tint` is that colour. */
 .card {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+  --tint: var(--fg);
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 1.25rem;
   padding: 1.25rem 1.5rem;
-  border: 1px solid var(--fg);
+  border: 1px solid var(--line);
   border-radius: 12px;
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--tint) 9%, transparent),
+    transparent 60%
+  );
   color: var(--fg);
   text-decoration: none;
   transition: border-color 120ms ease;
 }
 
 .card:hover {
-  border-color: var(--accent);
+  border-color: var(--tint);
   color: var(--fg);
+}
+
+.card::after {
+  content: "→" / "";
+  color: var(--tint);
+  font-family: "VGA", ui-monospace, monospace;
+  font-size: 2rem;
+  line-height: 1;
+  transition: transform 120ms ease;
+}
+
+.card:hover::after {
+  transform: translateX(4px);
+}
+
+.card-icon {
+  width: 3rem;
+  height: 3rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--tint) 45%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tint) 12%, transparent);
+  color: var(--tint);
+  font-family: "VGA", ui-monospace, monospace;
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.card-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .card-name {
   color: var(--bright);
   font-weight: 600;
+}
+
+.card-note {
+  color: var(--dim);
+  font-size: 0.9375rem;
+}
+
+/* Something to try. Larger and brighter, because it is what the page is for,
+   and set in the console face so it says where it goes before it is clicked. */
+.door {
+  --tint: var(--accent);
+  padding: 1.75rem 1.5rem;
+  border: 2px solid var(--tint);
+}
+
+.door.audium {
+  --tint: var(--audium);
+}
+
+.door:hover {
+  box-shadow: 0 0 24px color-mix(in srgb, var(--tint) 30%, transparent);
+}
+
+.door .card-icon {
+  width: 4rem;
+  height: 4rem;
+}
+
+.door .card-name {
+  margin-bottom: 0.5rem;
+  font-family: "VGA", ui-monospace, monospace;
+  font-size: 2rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+/* A small screen is for the words. */
+@media (max-width: 30rem) {
+  .card {
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    gap: 1rem;
+    padding: 1.25rem 1rem;
+  }
+
+  .card::after {
+    content: none;
+  }
+
+  .card .card-icon {
+    width: 3rem;
+    height: 3rem;
+  }
+
+  .door .card-name {
+    font-size: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card:hover::after {
+    transform: none;
+  }
 }
 
 /* ── the feed ─────────────────────────────────────────────────────────────── */
@@ -1001,6 +1055,11 @@ a:focus-visible,
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+
+/* The status card takes the colour of what it says. */
+.card:is(.ok, .degraded, .down) {
+  --tint: var(--state);
 }
 
 /* Each state is a colour, on a dot and on the word beside it, so the colour is
