@@ -203,7 +203,7 @@ dependencies = [
 [[package]]
 name = "audium"
 version = "2.0.1"
-source = "git+https://github.com/takashialpha/audium#399d45d849ef96a7b638bd6a6ebb217528ae0cbc"
+source = "git+https://github.com/takashialpha/audium#8587f7d255cdd7cee073397b9f565d1642254cbe"
 dependencies = [
  "anyhow",
  "clap",
