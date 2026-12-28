@@ -42,10 +42,15 @@ fetch() {
     echo "$2  $file" | sha256sum --check --quiet
 }
 
-# Unpacks the kernel's source, unless it is there.
+# Unpacks the kernel's source, once. Never what is there from another time: the
+# cache CI has for Rust empties directories it does not know and leaves them.
+unpacked=
 linux_source() {
+    [ -z "$unpacked" ] || return 0
     fetch "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$linux.tar.xz" "$linux_sha256"
-    [ -d "linux-$linux" ] || tar xf "dl/linux-$linux.tar.xz"
+    rm -rf "linux-$linux"
+    tar xf "dl/linux-$linux.tar.xz"
+    unpacked=yes
 }
 
 # Whether the settings in $1 are all in $2. One whose requirements are missing is
@@ -66,8 +71,9 @@ kernel() {
 $linux
 EOF
 )
-    if [ "$(cat kernel/built 2>/dev/null)" != "$want" ]; then
+    if [ "$(cat kernel/built 2>/dev/null)" != "$want" ] || [ ! -s kernel/arch/x86/boot/bzImage ]; then
         linux_source
+        rm -rf kernel
         set -- make -C "linux-$linux" "O=$work/kernel" ARCH=i386 -s
         "$@" KCONFIG_ALLCONFIG="$root/vm/kernel.config" allnoconfig
         took "$root/vm/kernel.config" kernel/.config
@@ -82,7 +88,7 @@ tools() {
 $busybox $musl $linux
 EOF
 )
-    if [ "$(cat tools/built 2>/dev/null)" != "$want" ]; then
+    if [ "$(cat tools/built 2>/dev/null)" != "$want" ] || [ ! -s tools/busybox ]; then
         fetch "https://busybox.net/downloads/busybox-$busybox.tar.bz2" "$busybox_sha256"
         fetch "https://musl.libc.org/releases/musl-$musl.tar.gz" "$musl_sha256"
         linux_source
