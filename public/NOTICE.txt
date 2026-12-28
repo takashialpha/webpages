@@ -6,6 +6,10 @@ The site: AGPL-3.0-or-later.
 audium, as it runs in the browser: GPL-3.0-or-later.
   https://takashialpha.com/bin/NOTICE.txt
 
+Doom, as it runs in the browser: GPL-2.0, and its shareware episode, which is id
+Software's. The other games are the site's own, under its license.
+  https://takashialpha.com/bin/NOTICE.txt
+
 swagsh, and the Linux machine it runs on: several, one for each part.
   https://takashialpha.com/vm/NOTICE.txt
 

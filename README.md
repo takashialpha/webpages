@@ -165,4 +165,4 @@ The cell is 8 wide by 16 tall, so the font is only perfectly crisp at multiples 
 
 ## License
 
-Licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). audium, as it is served, is under the GPL, and `/bin/NOTICE.txt` says so and where the source of that very version is. The machine is other people's work under their own licenses, which `/vm/NOTICE.txt` lists. The songs are in the public domain, and `/songs/NOTICE.txt` says whose they were. `/NOTICE.txt`, linked from the front page, is the way to all of them.
+Licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). audium, as it is served, is under the GPL, and Doom under the GPL's version 2, but for its shareware episode, which is id Software's; `/bin/NOTICE.txt` says so and where the source of those very versions is. The machine is other people's work under their own licenses, which `/vm/NOTICE.txt` lists. The songs are in the public domain, and `/songs/NOTICE.txt` says whose they were. `/NOTICE.txt`, linked from the front page, is the way to all of them.
