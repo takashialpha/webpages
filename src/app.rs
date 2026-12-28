@@ -45,6 +45,8 @@ pub fn App() -> impl IntoView {
 
     view! {
         <Link rel="icon" type_="image/x-icon" href="/favicon.ico"/>
+        // For search results, which want one larger than 48 pixels.
+        <Link rel="icon" type_="image/png" sizes="192x192" href="/android-chrome-192x192.png"/>
         <Link rel="icon" type_="image/png" sizes="32x32" href="/favicon-32x32.png"/>
         <Link rel="icon" type_="image/png" sizes="16x16" href="/favicon-16x16.png"/>
         <Link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"/>
