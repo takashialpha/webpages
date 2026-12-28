@@ -36,6 +36,7 @@ mod browser {
     use wasm_bindgen_futures::{JsFuture, future_to_promise};
 
     use super::{EMULATOR, Line};
+    use crate::network;
 
     /// Twice what Linux needs, because the emulator puts the root filesystem 64
     /// megabytes in and it has to land somewhere. What is never touched costs
@@ -132,6 +133,15 @@ mod browser {
                 ("disable_keyboard", true.into()),
                 ("disable_mouse", true.into()),
                 ("disable_speaker", true.into()),
+                // A network that is the page. See `network.rs`.
+                (
+                    "net_device",
+                    object(&[
+                        ("type", "ne2k".into()),
+                        ("relay_url", "fetch".into()),
+                        ("dns_method", "doh".into()),
+                    ]),
+                ),
                 ("autostart", true.into()),
             ]);
 
@@ -155,6 +165,15 @@ mod browser {
                     })
                     .map_err(failed)?;
             }
+
+            let plugged_in = emulator.clone();
+            // It has one only once it is set up. Without this it still has it.
+            let ready = forever(move |_: JsValue| {
+                let _ = network::attach(&plugged_in);
+            });
+            method(&emulator, "add_listener")
+                .and_then(|listen| listen.call2(&emulator, &"emulator-loaded".into(), &ready))
+                .map_err(failed)?;
 
             let send = method(&emulator, "serial_send_bytes").map_err(failed)?;
             Ok(Self { emulator, send })

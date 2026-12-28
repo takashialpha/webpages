@@ -5,7 +5,7 @@
 //! one at a time waits for an answer.
 
 use std::fs::{File, OpenOptions};
-use std::io::{self, BufRead as _, BufReader, Write as _};
+use std::io::{self, BufRead as _, BufReader, BufWriter, Write as _};
 use std::process::{self, ExitCode};
 
 const ASK: &str = "/dev/ttyS1";
@@ -26,11 +26,18 @@ fn hold(lock: &str) -> io::Result<File> {
     Ok(file)
 }
 
-/// Sends a line.
-pub fn tell(line: &str) -> io::Result<()> {
+/// Sends a line, which `write` writes. It can be long, so it is not put together
+/// first.
+pub fn say(write: impl FnOnce(&mut BufWriter<File>) -> io::Result<()>) -> io::Result<()> {
     let _writing = hold(WRITING)?;
-    let mut page = OpenOptions::new().write(true).open(ASK)?;
-    page.write_all(format!("{line}\n").as_bytes())
+    let mut page = BufWriter::new(OpenOptions::new().write(true).open(ASK)?);
+    write(&mut page)?;
+    page.write_all(b"\n")?;
+    page.flush()
+}
+
+pub fn tell(line: &str) -> io::Result<()> {
+    say(|page| page.write_all(line.as_bytes()))
 }
 
 /// Asks for something and prints the answer, which comes with a status. A

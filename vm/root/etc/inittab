@@ -1,7 +1,8 @@
 # busybox's init. The page is on the other end of the serial lines: ttyS0 is
 # the terminal, and ttyS1 and ttyS2 are how it and the machine talk. See
-# /etc/lines and /bin/commands, which is also what keeps the home directory. The dash is what makes ttyS0 the session's own
-# terminal; without it a shell has no job control and stops at once.
+# /etc/lines and /bin/commands, which is also what keeps the home directory. The
+# dash is what makes ttyS0 the session's own terminal; without it a shell has no
+# job control and stops at once.
 ::sysinit:/etc/rc
 ::respawn:/etc/lines
 ::respawn:/bin/keep

@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::alt::Alt;
 use super::next_frame;
 use crate::console::{Console, Run};
-use crate::kept::{self, Kept};
+use crate::kept::Home;
 use crate::machine::{Line, Machine};
 use crate::program::{self, Kind, Opened};
 use crate::requests::{Facts, Reply, Request};
@@ -77,9 +77,8 @@ pub struct Session {
     /// As much of the next request as has arrived.
     asked: StoredValue<Vec<u8>>,
     facts: StoredValue<Facts>,
-    /// Whether the home directory was deleted from under the machine, which does
-    /// not know and would have it kept again.
-    forgotten: StoredValue<bool>,
+    /// What the browser has of the home directory, once there is a machine.
+    home: StoredValue<Option<Home>, LocalStorage>,
     /// Whether the visitor was told that nothing can be kept. Once is enough.
     refused: StoredValue<bool>,
 
@@ -106,7 +105,7 @@ impl Session {
             printed: StoredValue::new(Vec::new()),
             asked: StoredValue::new(Vec::new()),
             facts: StoredValue::new(facts),
-            forgotten: StoredValue::new(false),
+            home: StoredValue::new_local(None),
             refused: StoredValue::new(false),
             alt,
             screen,
@@ -154,7 +153,10 @@ impl Session {
                     self.stage.set(stage);
                 }
             };
-            match Machine::start(&manifest, &kept::home(), progress, move |line, byte| {
+            let home = Home::open().await;
+            let files = home.archive().await;
+            self.home.set_value(Some(home));
+            match Machine::start(&manifest, &files, progress, move |line, byte| {
                 self.heard(line, byte);
             })
             .await
@@ -361,7 +363,7 @@ impl Session {
     }
 
     /// The machine wants something. Three things are not questions: that it is
-    /// listening, what its home directory is now, and that the shell has ended.
+    /// listening, what changed in its home directory, and that the shell has ended.
     fn asked_for(self, line: &str) {
         match line.trim() {
             "ready" => {
@@ -369,10 +371,10 @@ impl Session {
                 self.fit();
                 self.say_size();
             }
-            "exit" => leave(),
+            "exit" => self.end(),
             line => {
-                if let Some(archive) = line.strip_prefix("keep") {
-                    self.keep(archive.trim());
+                if let Some(change) = line.strip_prefix("keep ") {
+                    self.keep(change.to_owned());
                 } else if let Some(request) = Request::read(line) {
                     self.answer(request);
                 }
@@ -380,42 +382,39 @@ impl Session {
         }
     }
 
-    fn keep(self, archive: &str) {
-        if !self.forgotten.get_value() && !kept::keep_home(archive) && !self.refused.get_value() {
-            self.refused.set_value(true);
-            self.console.update_value(|console| {
-                console.write(
-                    b"\r\nno room in your browser for these files: they last only as long as this \
-                      visit\r\n",
-                );
-            });
-            self.repaint();
-        }
-    }
-
-    /// Deletes what the browser keeps. A machine whose files are gone starts
-    /// again, and there is nobody left to answer.
-    fn forget(self, request: Request, what: &'static [Kept]) {
-        let home = what.contains(&Kept::Home);
-        self.forgotten.update_value(|forgotten| *forgotten |= home);
+    fn keep(self, change: String) {
+        let Some(home) = self.home.get_value() else {
+            return;
+        };
         leptos::task::spawn_local(async move {
-            for what in what {
-                kept::forget(*what).await;
-            }
-            if home {
-                let _ = window().location().reload();
-            } else {
-                self.reply(&request, 0, "");
+            if !home.keep(&change).await && !self.refused.get_value() {
+                self.refused.set_value(true);
+                self.console.update_value(|console| {
+                    console.write(
+                        b"\r\nno room in your browser for these files: they last only as long as \
+                          this visit\r\n",
+                    );
+                });
+                self.repaint();
             }
         });
     }
 
+    /// Leaves, once the browser has everything it was given to keep.
+    fn end(self) {
+        let home = self.home.get_value();
+        leptos::task::spawn_local(async move {
+            if let Some(home) = home {
+                home.settled().await;
+            }
+            leave();
+        });
+    }
+
     fn answer(self, request: Request) {
-        let cols = usize::from(self.console.with_value(Console::size).0);
-        match self.facts.with_value(|facts| request.answer(facts, cols)) {
+        match self.facts.with_value(|facts| request.answer(facts)) {
             Reply::Said(text) => self.reply(&request, 0, &text),
             Reply::Refused(problem) => self.reply(&request, 1, &problem),
-            Reply::Forget(what) => self.forget(request, what),
             Reply::Run(url, kind) => self.run(url, kind, move |status, text| {
                 self.reply(&request, status, text);
             }),

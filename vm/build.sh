@@ -114,7 +114,8 @@ EOF
             # then those directories, then what it sets by itself.
             cp "$root/vm/busybox.config" wanted
             grep -rhoE '^//config:config [A-Z0-9_]+' \
-                networking modutils mailutils printutils runit sysklogd |
+                networking modutils mailutils printutils runit sysklogd \
+                console-tools loginutils e2fsprogs klibc-utils |
                 sed 's/.* \(.*\)/# CONFIG_\1 is not set/' > off
             for more in off .config; do
                 grep -oE 'CONFIG_[A-Z0-9_]+' wanted > names
@@ -205,7 +206,8 @@ filesystem() {
         done
         echo "nod /dev/console 600 0 0 c 5 1"
         echo "slink /init /bin/busybox 777 0 0"
-        echo "file /bin/busybox $work/tools/busybox 755 0 0"
+        # As root, for ping. busybox stops being it before it is anything else.
+        echo "file /bin/busybox $work/tools/busybox 4755 0 0"
         tools/busybox --list-full | while read -r path; do
             echo "slink /$path /bin/busybox 777 0 0"
         done
@@ -229,7 +231,7 @@ filesystem() {
                 echo "dir $home$dir 755 $owner"
             done
             echo "file $home/.config/swagsh/config.toml $work/settings/swagsh/config.toml 644 $owner"
-            echo "file $home/README.md $root/content/README.md 644 $owner"
+            echo "file $home/README.txt $root/content/README.txt 644 $owner"
         done
         cd "$work"
     } > root.list

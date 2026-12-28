@@ -17,6 +17,7 @@
 pub mod app;
 pub mod clock;
 pub mod console;
+pub mod database;
 pub mod doom;
 pub mod jukebox;
 pub mod kept;
@@ -24,6 +25,7 @@ pub mod keys;
 pub mod machine;
 #[cfg(feature = "ssr")]
 pub mod manifest;
+pub mod network;
 #[cfg(feature = "ssr")]
 pub mod pages;
 pub mod program;

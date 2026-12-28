@@ -22,7 +22,6 @@ base64 = "0"
 clap = { version = "4", features = ["derive", "wrap_help"] }
 # No stream: one thread, which has nothing to do but wait.
 inotify = { version = "0", default-features = false }
-terminal_size = "0"
 
 # Finds audium, for its command line. See build.rs.
 [build-dependencies]

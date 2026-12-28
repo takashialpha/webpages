@@ -1068,6 +1068,13 @@ a:focus-visible,
   :root {
     /* Dark would have the margins painted the dark canvas colour. */
     color-scheme: light;
+    /* One page on Letter too, which is 50pt shorter than A4. So nothing here
+       grows with the browser's own text size, and what is below leaves room
+       for Safari, which makes it all taller than the others do. */
+    font-size: 12pt;
+    /* iOS enlarges text it lays out wider than its screen, as paper is. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
     --bg: #ffffff;
     --fg: #222222;
     --bright: #000000;
@@ -1082,9 +1089,9 @@ a:focus-visible,
     max-width: none;
     min-height: 0;
     padding: 0;
-    gap: 1.25rem;
+    gap: 0.8rem;
     font-size: 10.5pt;
-    line-height: 1.45;
+    line-height: 1.35;
   }
 
   .bar {
@@ -1101,7 +1108,7 @@ a:focus-visible,
 
   .resume section {
     break-inside: avoid;
-    gap: 0.5rem;
+    gap: 0.4rem;
   }
 
   /* Side by side on paper even when the window that printed was narrow. */

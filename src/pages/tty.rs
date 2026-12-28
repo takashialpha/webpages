@@ -8,7 +8,6 @@ use leptos::prelude::*;
 use leptos_axum::ResponseOptions;
 use leptos_meta::Link;
 
-use crate::clock;
 use crate::manifest::{MACHINE, PROGRAMS, SONGS};
 use crate::requests::Facts;
 use crate::seo::Seo;
@@ -29,8 +28,8 @@ pub fn Tty() -> impl IntoView {
         <Seo
             page="swagsh in the browser"
             description="Try swagsh, a Linux shell written in Rust, without installing it: the \
-                         real shell on a real Linux, running in your browser, with a resume to \
-                         read, songs to listen to and doom to play."
+                         real shell on a real Linux, running in your browser, with songs to \
+                         listen to and doom to play."
             path="/tty"
         />
         <Needs/>
@@ -44,7 +43,6 @@ pub fn Tty() -> impl IntoView {
                 .to_owned()
             facts=Facts {
                 login: visitor::login(),
-                uptime: clock::uptime_secs(),
                 ..facts(&options)
             }
         />

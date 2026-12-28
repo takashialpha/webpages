@@ -8,9 +8,16 @@ mount -t devpts pts /dev/pts
 mount -t tmpfs -o mode=1777 tmp /tmp
 ln -s /proc/self/fd /dev/fd
 hostname -F /etc/hostname
+# The addresses v86 gives the two ends. The other one is the page.
+ip link set lo up
+ip address add 192.168.86.100/24 dev eth0
+ip link set eth0 up
+ip route add default via 192.168.86.1
 # See vm/commands/src/page.rs.
 : >/tmp/waiting.lock
 : >/tmp/writing.lock
+# And vm/commands/src/keep.rs.
+: >/tmp/leaving
 # What somebody kept is unpacked by now. What they deleted would be back.
 if [ -f /etc/gone ]; then
     while read -r path; do rm -rf "/home/guest/$path"; done </etc/gone

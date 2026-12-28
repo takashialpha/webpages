@@ -1,27 +1,17 @@
 #!/bin/swagsh
-# Under the logo: what this is, and where to start. In two columns when there
-# is room, because the logo should still be on the screen after it.
+# Under the logo: what this is, where to start and how to leave. The rest is in
+# README.txt.
 accent=$'\e[32m' dim=$'\e[2m' off=$'\e[m'
 size=$(stty size)
-cols=${size#* }
 
-fold -s -w "$cols" <<'EOF'
+fold -s -w "${size#* }" <<'EOF'
 My Linux shell, written in Rust. A small Linux is running it in your browser.
 https://github.com/takashialpha/swagsh
 
 EOF
-
-commands=(
-    "about   who I am"             "resume  the resume"
-    "audium  my music player"      "games   something to play"
-    "help    what swagsh can do"   "server  how this site is doing"
-    "forget  reset your data"           "exit    back to the front page"
-)
-for i in "${!commands[@]}"; do
-    printf "  $accent%s$off%-22s" "${commands[i]:0:6}" "${commands[i]:6}"
-    (( cols >= 70 && i % 2 == 0 && i + 1 < ${#commands[@]} )) || echo
-done
-echo
+# Short enough for a phone.
+printf '%s\n' "New here?  ${accent}less README.txt$off  (q closes it)" \
+    "Leaving?   ${accent}exit$off" ""
 
 login=$(page login)
 [[ -z $login ]] || printf '%s\n' "$dim$login$off"

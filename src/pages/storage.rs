@@ -1,9 +1,9 @@
 //! `/storage`: what the browser keeps for the site, and a button to have each of
 //! them deleted.
 //!
-//! The `forget` command does the same from the tty. This one also works for
-//! whoever has no tty to type it in: audium has a page of its own, and a file
-//! that is kept can be one that stops the shell from starting.
+//! A page and not a command in the tty, because it has to work without one:
+//! audium has a page of its own, and a file that is kept can be one that stops
+//! the shell from starting.
 
 use leptos::config::LeptosOptions;
 use leptos::prelude::*;

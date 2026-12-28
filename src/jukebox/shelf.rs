@@ -8,16 +8,13 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use js_sys::{Array, Promise};
+use js_sys::Array;
 use wasm_bindgen::JsCast as _;
-use wasm_bindgen::closure::Closure;
 use wasm_bindgen::prelude::JsValue;
-use wasm_bindgen_futures::JsFuture;
-use web_sys::{
-    File, IdbDatabase, IdbObjectStore, IdbOpenDbRequest, IdbRequest, IdbTransactionMode,
-};
+use web_sys::{File, IdbDatabase, IdbObjectStore, IdbTransactionMode};
 
 use super::News;
+use crate::database::{self, Drawer, answer};
 use crate::kept::storage;
 
 /// What the name of everything here starts with.
@@ -55,44 +52,6 @@ pub struct Shelf {
     recent: RefCell<HashMap<String, File>>,
 }
 
-/// Waits for the database to answer. The `Err` is an event, and says nothing
-/// that anybody here could use.
-fn answer(request: &IdbRequest) -> JsFuture {
-    JsFuture::from(Promise::new(&mut |resolve, reject| {
-        let answered = request.clone();
-        let done = Closure::once_into_js(move || {
-            let result = answered.result().unwrap_or(JsValue::UNDEFINED);
-            let _ = resolve.call1(&JsValue::NULL, &result);
-        });
-        request.set_onsuccess(Some(done.unchecked_ref()));
-        request.set_onerror(Some(&reject));
-    }))
-}
-
-/// Opens the database, making it on the first visit.
-#[expect(
-    clippy::future_not_send,
-    reason = "the browser is single threaded and nothing here crosses a thread"
-)]
-async fn open_database() -> Option<IdbDatabase> {
-    let request: IdbOpenDbRequest = leptos::prelude::window()
-        .indexed_db()
-        .ok()??
-        .open_with_u32(DATABASE, 1)
-        .ok()?;
-    let opening = request.clone();
-    let upgrade = Closure::once_into_js(move || {
-        if let Ok(database) = opening
-            .result()
-            .map(wasm_bindgen::JsCast::unchecked_into::<IdbDatabase>)
-        {
-            let _ = database.create_object_store(SONGS);
-        }
-    });
-    request.set_onupgradeneeded(Some(upgrade.unchecked_ref()));
-    answer(&request).await.ok()?.dyn_into().ok()
-}
-
 /// Deletes every song that was imported.
 #[expect(
     clippy::future_not_send,
@@ -100,17 +59,11 @@ async fn open_database() -> Option<IdbDatabase> {
 )]
 pub async fn forget_songs() {
     // Emptied and not deleted, which would wait for every tab that has it open.
-    let emptied = open_database().await.and_then(|database| {
-        database
-            .transaction_with_str_and_mode(SONGS, IdbTransactionMode::Readwrite)
-            .ok()?
-            .object_store(SONGS)
-            .ok()?
-            .clear()
-            .ok()
-    });
-    if let Some(emptied) = emptied {
-        let _ = answer(&emptied).await;
+    if let Some(database) = database::open(DATABASE, SONGS).await
+        && let Some(songs) = Drawer::open(&database, SONGS, IdbTransactionMode::Readwrite)
+        && songs.store.clear().is_ok()
+    {
+        songs.closed().await;
     }
 }
 
@@ -139,19 +92,14 @@ impl Shelf {
             })
             .collect();
         Self {
-            database: open_database().await,
+            database: database::open(DATABASE, SONGS).await,
             offers,
             recent: RefCell::default(),
         }
     }
 
     fn store(&self, mode: IdbTransactionMode) -> Option<IdbObjectStore> {
-        self.database
-            .as_ref()?
-            .transaction_with_str_and_mode(SONGS, mode)
-            .ok()?
-            .object_store(SONGS)
-            .ok()
+        Drawer::open(self.database.as_ref()?, SONGS, mode).map(|songs| songs.store)
     }
 
     /// Every song there is. An imported one has no tags here: audium keeps

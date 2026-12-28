@@ -1,8 +1,5 @@
-//! The resume, written once.
-//!
-//! The `/resume` page and the tty's `resume` command both read [`RESUME`], so
-//! the two cannot say different things. The page is how it is meant to be read
-//! and printed; the command is the same words in a console.
+//! The resume's words. The `/resume` page lays them out, and the front page takes
+//! what it says of each project from here, so it is described once.
 //!
 //! The PDF is the visitor's browser printing the page, with the print styles in
 //! main.css. Nothing here makes one: a request costs what any page does.

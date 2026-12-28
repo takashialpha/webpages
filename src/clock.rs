@@ -92,13 +92,3 @@ pub fn format_utc(millis: i64) -> String {
 pub const fn since_load_millis() -> f64 {
     0.0
 }
-
-/// The same, in seconds.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "a page open for 10^9 years is not a case worth handling"
-)]
-#[must_use]
-pub fn since_load_secs() -> i64 {
-    (since_load_millis() / 1000.0) as i64
-}
