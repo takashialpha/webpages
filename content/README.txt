@@ -43,15 +43,16 @@ ON THIS MACHINE
 YOUR FILES
 
 What you keep in your home directory, up to 16 MB, is here the next
-time. It stays in your browser and is never sent anywhere. To delete
-it and start over: https://takashialpha.com/storage
+time.
 
 audium's and doom's files are there too, where any Linux has them:
 
   ~/.config/audium      audium's settings, once you change one
   ~/.local/share        its playlists, and doom's saved games
 
-The songs you add to audium are not, since they are too large.
+The songs you add to audium are not in home; they're separated, since
+they can be too large to be load with linux. Reset all in:
+https://takashialpha.com/storage
 
 
 THE NETWORK
