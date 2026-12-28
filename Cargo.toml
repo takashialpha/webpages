@@ -163,7 +163,6 @@ web-sys = { version = "0", features = [
   "RequestInit",
   "RequestMode",
   "Selection",
-  "Storage",
   "Url",
   "VisualViewport",
 ], optional = true }

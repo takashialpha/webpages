@@ -40,7 +40,7 @@ const DOORS: &[Door] = &[
     Door {
         name: "try swagsh",
         summary: "my Linux shell, written in Rust, running for real in your browser",
-        note: "a whole small Linux, about 5 MB",
+        note: "a whole small Linux, about 4.5 MB",
         href: "/tty",
         icon: "$",
         class: "door",

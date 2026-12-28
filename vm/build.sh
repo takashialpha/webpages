@@ -16,14 +16,6 @@ busybox=1.38.0
 busybox_sha256=34f9ea6ff8636f2c9241153b9114eefa9e65674a45318ae1ef95bb5f31c53bb2
 musl=1.2.6
 musl_sha256=d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a
-ncurses=6.6
-ncurses_sha256=355b4cbbed880b0381a04c46617b7656e362585d52e9cf84a67e2009b749ff11
-nano=9.4
-nano_sha256=f3b688f50d7458cd6cfcea1200a8dad7405fe92da7036200eb7ecf42480c99be
-htop=3.5.3
-htop_sha256=a8b164386494cb85bb255a415a3f5f80afe7a0c4491da5d113b3a0f951087e65
-jq=1.8.2
-jq_sha256=71b8d6e8f5fe81f6c6d0d110e3892251f6ce76ed095abd315e26e6e1193af3af
 lua=5.5.1
 lua_sha256=1c4b4068d67061f2a2231ad2b5422e77acea1487ea9890f6320af614f4373dce
 v86=0.5.530
@@ -159,90 +151,25 @@ EOF
     fi
 }
 
-# Programs that are worth more than their size: an editor that says how to leave
-# it, something to read what an API answers, a better `top`, and a language.
-programs() {
-    # How they are built is only here, so this function is part of what they are.
+# Lua, a language to write something in that is not the shell's.
+language() {
+    # How it is built is only here, so this function is part of what it is.
     want=$({
-        sed -n '/^programs() {/,/^}/p' "$root/vm/build.sh"
-        echo "$linux $musl $ncurses $nano $htop $jq $lua"
+        sed -n '/^language() {/,/^}/p' "$root/vm/build.sh"
+        echo "$linux $musl $lua"
     } | sha256sum)
-    [ "$(cat programs/built 2>/dev/null)" != "$want" ] || return 0
+    [ "$(cat lua/built 2>/dev/null)" != "$want" ] || return 0
     libc
-    fetch "https://invisible-mirror.net/archives/ncurses/ncurses-$ncurses.tar.gz" "$ncurses_sha256"
-    fetch "https://ftp.gnu.org/gnu/nano/nano-$nano.tar.xz" "$nano_sha256"
-    fetch "https://github.com/htop-dev/htop/releases/download/$htop/htop-$htop.tar.xz" "$htop_sha256"
-    fetch "https://github.com/jqlang/jq/releases/download/jq-$jq/jq-$jq.tar.gz" "$jq_sha256"
     fetch "https://www.lua.org/ftp/lua-$lua.tar.gz" "$lua_sha256"
-    rm -rf programs sources
-    mkdir programs sources
-    for source in ncurses-$ncurses.tar.gz nano-$nano.tar.xz htop-$htop.tar.xz jq-$jq.tar.gz lua-$lua.tar.gz; do
-        tar xf "dl/$source" -C sources
-    done
-    into=$work/programs
-    # Without what nothing calls, and for another machine than this one.
-    small="-Os -ffunction-sections -fdata-sections"
-    set -- --host=i686-linux-musl --build=x86_64-linux-gnu "CC=$cc" "LDFLAGS=-static -Wl,--gc-sections"
-    # Not with `||` after it, which would have it go on after a mistake.
-    (
-        exec 3>&2 >"$work/programs.log" 2>&1
-        trap '[ $? = 0 ] || tail -n 30 "$work/programs.log" >&3' EXIT
-        # What draws for two of them. The one terminal there is goes in the
-        # library, so there is no database of them to look it up in.
-        cd "sources/ncurses-$ncurses"
-        ./configure "$@" "CFLAGS=$small" --prefix="$work/sources/ncurses" --with-build-cc=gcc \
-            --enable-widec --disable-database --with-fallbacks=xterm-256color --without-ada \
-            --without-cxx --without-cxx-binding --without-debug --without-manpages \
-            --without-progs --without-shared --without-tests
-        make -s "-j$(nproc)"
-        make -s install
-        curses=$work/sources/ncurses
-        small="$small -I$curses/include -I$curses/include/ncursesw"
-        cd ..
-        (
-            cd "nano-$nano"
-            ./configure "$@" "CFLAGS=$small" "NCURSESW_CFLAGS=-I$curses/include/ncursesw" \
-                "NCURSESW_LIBS=-L$curses/lib -lncursesw" --disable-libmagic --disable-nls --enable-utf8 \
-                --prefix=/usr --sysconfdir=/etc
-            make -s "-j$(nproc)"
-            cp src/nano "$into/nano"
-        )
-        (
-            cd "htop-$htop"
-            ./configure "$@" "CFLAGS=$small" "CURSES_CFLAGS=-I$curses/include/ncursesw" \
-                "CURSES_LIBS=-L$curses/lib -lncursesw" --enable-static --enable-unicode \
-                --disable-capabilities --disable-delayacct --disable-sensors --disable-unwind
-            make -s "-j$(nproc)"
-            cp htop "$into/htop"
-        )
-        (
-            cd "jq-$jq"
-            ./configure "$@" "CFLAGS=$small" --disable-docs --disable-maintainer-mode --disable-shared \
-                --enable-all-static --with-oniguruma=builtin
-            make -s "-j$(nproc)"
-            cp jq "$into/jq"
-        )
-        (
-            cd "lua-$lua/src"
-            make -s "-j$(nproc)" "CC=$cc" "CFLAGS=$small -DLUA_USE_POSIX" "LDFLAGS=-static -Wl,--gc-sections" \
-                LIBS=-lm lua
-            cp lua "$into/lua"
-        )
-    )
-    strip programs/nano programs/htop programs/jq programs/lua
-    # They all ask for this.
-    {
-        for from in ncurses-$ncurses/COPYING jq-$jq/COPYING; do
-            echo "$from"
-            echo
-            cat "sources/$from"
-            echo
-        done
-        echo "lua-$lua"
-        echo
-        sed -n '/^\* Copyright/,/^\*\*\*/p' "sources/lua-$lua/src/lua.h"
-    } > programs/COPYING
-    echo "$want" > programs/built
+    rm -rf lua
+    mkdir lua
+    tar xzf "dl/lua-$lua.tar.gz" -C lua
+    make -C "lua/lua-$lua/src" -s "-j$(nproc)" "CC=$cc" "LDFLAGS=-static -Wl,--gc-sections" LIBS=-lm \
+        "CFLAGS=-Os -ffunction-sections -fdata-sections -DLUA_USE_POSIX" lua \
+        > lua/lua.log 2>&1 || { tail -n 20 lua/lua.log >&2; exit 1; }
+    strip -o lua/lua "lua/lua-$lua/src/lua"
+    sed -n '/^\* Copyright/,/^\*\*\*/p' "lua/lua-$lua/src/lua.h" > lua/COPYRIGHT
+    echo "$want" > lua/built
 }
 
 # v86 is a 32-bit machine, so what is built for it is too, with nothing to link
@@ -324,9 +251,7 @@ filesystem() {
         echo "slink /bin/sh /bin/swagsh 777 0 0"
         echo "file /bin/swagsh $work/swagsh/bin/swagsh 755 0 0"
         echo "file /bin/commands $work/commands 755 0 0"
-        for program in nano htop jq lua; do
-            echo "file /usr/bin/$program $work/programs/$program 755 0 0"
-        done
+        echo "file /usr/bin/lua $work/lua/lua 755 0 0"
         ./links | while read -r link; do
             echo "slink $link /bin/commands 777 0 0"
         done
@@ -380,16 +305,15 @@ EOF
     # versions are the ones above, so it cannot name another.
     sed -e "s/@swagsh@/$swagsh/g" -e "s/@linux@/$linux/g" -e "s/@v86@/$v86/g" \
         -e "s/@bios@/$bios/g" -e "s/@busybox@/$busybox/g" -e "s/@musl@/$musl/g" \
-        -e "s/@ncurses@/$ncurses/g" -e "s/@nano@/$nano/g" -e "s/@htop@/$htop/g" \
-        -e "s/@jq@/$jq/g" -e "s/@lua@/$lua/g" \
+        -e "s/@lua@/$lua/g" \
         "$root/vm/NOTICE.txt" > "$out/NOTICE.txt"
     cp package/LICENSE "$out/v86-LICENSE.txt"
     cp tools/COPYRIGHT "$out/musl-COPYRIGHT.txt"
-    cp programs/COPYING "$out/programs-COPYING.txt"
+    cp lua/COPYRIGHT "$out/lua-COPYRIGHT.txt"
     cat "$out/hash.txt"
 }
 
 # All of it, or the parts named.
-for part in ${*:-kernel tools programs shell commands filesystem emulator publish}; do
+for part in ${*:-kernel tools language shell commands filesystem emulator publish}; do
     "$part"
 done

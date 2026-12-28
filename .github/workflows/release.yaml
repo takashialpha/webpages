@@ -61,7 +61,9 @@ jobs:
             target/vm/tools/built
             target/vm/tools/busybox
             target/vm/tools/COPYRIGHT
-            target/vm/programs
+            target/vm/lua/built
+            target/vm/lua/lua
+            target/vm/lua/COPYRIGHT
           key: vm-${{ hashFiles('vm/build.sh', 'vm/kernel.config', 'vm/busybox.config') }}
           # Any earlier one will do: the script knows whether the kernel in it
           # is still the right one, and a new swagsh changes the script too.

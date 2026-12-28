@@ -23,10 +23,9 @@ pub use browser::{Home, document_path, forget};
 
 #[cfg(feature = "hydrate")]
 mod browser {
-    use home::File;
     use js_sys::{Array, Uint8Array};
     use wasm_bindgen::prelude::JsValue;
-    use web_sys::{IdbDatabase, IdbTransactionMode, Storage};
+    use web_sys::{IdbDatabase, IdbTransactionMode};
 
     use super::Kept;
     use crate::database::{self, Drawer, answer};
@@ -34,15 +33,6 @@ mod browser {
 
     /// Where the home directory is: a database, and the drawer in it.
     const HOME: &str = "home";
-
-    /// Until the end of December 2026 it was in local storage, all one archive by
-    /// that same name, and audium and Doom had names of their own there. This is
-    /// what those started with, and the directory their files are in now.
-    const BEFORE: [(&str, &str); 3] = [
-        ("audium/", ".local/share/audium/"),
-        ("audium-removed", ".local/share/audium/removed"),
-        ("doom/", ".local/share/doom/doomsav"),
-    ];
 
     /// An ordinary file, and an ordinary directory, that are the visitor's.
     const FILE: u32 = 0o100_644;
@@ -56,10 +46,6 @@ mod browser {
     /// directory comes before what is in it.
     #[derive(Clone)]
     pub struct Home(Option<IdbDatabase>);
-
-    fn storage() -> Option<Storage> {
-        leptos::prelude::window().local_storage().ok()?
-    }
 
     /// What text from the machine stands for, a character to a byte. That is
     /// also how a path is kept, since one does not have to be text.
@@ -103,55 +89,11 @@ mod browser {
     )]
     impl Home {
         pub async fn open() -> Self {
-            let home = Self(database::open(HOME, HOME).await);
-            home.move_in().await;
-            home
+            Self(database::open(HOME, HOME).await)
         }
 
         fn drawer(&self, mode: IdbTransactionMode) -> Option<Drawer> {
             Drawer::open(self.0.as_ref()?, HOME, mode)
-        }
-
-        /// Brings over what was kept the old way. Each goes from there only once
-        /// it is here, since the browser may have no room for it.
-        async fn move_in(&self) {
-            let Some(storage) = storage() else { return };
-            let names: Vec<String> = (0..storage.length().unwrap_or(0))
-                .filter_map(|index| storage.key(index).ok()?)
-                .filter(|name| {
-                    name == HOME || BEFORE.iter().any(|(before, _)| name.starts_with(before))
-                })
-                .collect();
-            if names.is_empty() || self.0.is_none() {
-                return;
-            }
-            for name in &names {
-                let Some(old) = storage.get_item(name).ok().flatten() else {
-                    continue;
-                };
-                let drawer = if name == HOME {
-                    let old = decode(&old).map_or_default(|old| bytes(&old));
-                    self.drawer(IdbTransactionMode::Readwrite).filter(|drawer| {
-                        home::unpack(&old).all(|File { path, archive, .. }| {
-                            drawer
-                                .store
-                                .put_with_key(&Uint8Array::from(archive), &text(path).into())
-                                .is_ok()
-                        })
-                    })
-                } else if let Some(id) = name.strip_prefix("doom/") {
-                    self.put(&format!("{}{id}.dsg", BEFORE[2].1), &bytes(&old))
-                } else if let Some(document) = name.strip_prefix("audium/") {
-                    self.put(&document_path(document), old.as_bytes())
-                } else {
-                    self.put(BEFORE[1].1, old.as_bytes())
-                };
-                if let Some(drawer) = drawer
-                    && drawer.closed().await
-                {
-                    let _ = storage.remove_item(name);
-                }
-            }
         }
 
         /// The files in some directories, by their paths from the home directory.
@@ -187,11 +129,6 @@ mod browser {
         /// Writes a file of the page's own. The order these are asked for in is
         /// the order they happen in, so nobody has to wait.
         pub fn write(&self, path: &str, contents: &[u8]) {
-            self.put(path, contents);
-        }
-
-        /// The same, for whoever does want to know: it is there once this closes.
-        fn put(&self, path: &str, contents: &[u8]) -> Option<Drawer> {
             // Its directories first, unless they are there: Linux does not make
             // the ones that are missing. Each by itself, since one that is there
             // undoes whatever else was asked for with it.
@@ -206,12 +143,11 @@ mod browser {
             }
             let path = format!("{}/{path}", home::HOME);
             let archive = home::pack(path.as_bytes(), FILE, GUEST, contents);
-            let drawer = self.drawer(IdbTransactionMode::Readwrite)?;
-            drawer
-                .store
-                .put_with_key(&Uint8Array::from(archive.as_slice()), &path.into())
-                .ok()?;
-            Some(drawer)
+            if let Some(drawer) = self.drawer(IdbTransactionMode::Readwrite) {
+                let _ = drawer
+                    .store
+                    .put_with_key(&Uint8Array::from(archive.as_slice()), &path.into());
+            }
         }
 
         pub fn remove(&self, path: &str) {
