@@ -47,15 +47,17 @@ pub fn tell(line: &str) -> io::Result<()> {
 /// directory: the page is told of the latest first, and of what it did with them
 /// after.
 pub fn show(request: &str) -> io::Result<ExitCode> {
-    let places = home::places(request);
-    if !places.is_empty() {
+    let (status, text) = if home::places(request).is_empty() {
+        ask(request)?
+    } else {
+        let files = format!("files/{request}");
         keep::now()?;
-    }
-    let (status, text) = ask(request)?;
-    if !places.is_empty() {
-        let (_, files) = ask(&format!("files/{request}"))?;
-        keep::take(&files)?;
-    }
+        let (_, before) = ask(&files)?;
+        let answer = ask(request)?;
+        let (_, after) = ask(&files)?;
+        keep::take(&before, &after)?;
+        answer
+    };
     if status == 0 {
         io::stdout().write_all(&text)?;
         Ok(ExitCode::SUCCESS)

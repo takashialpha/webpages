@@ -50,8 +50,8 @@ audium's and doom's files are there too, where any Linux has them:
   ~/.config/audium      audium's settings, once you change one
   ~/.local/share        its playlists, and doom's saved games
 
-The songs you add to audium are not in home; they're separated, since
-they can be too large to be load with linux. Reset all in:
+The songs you add to audium are not in home; they're separate, since
+they can be too large to load with Linux. Reset it all at:
 https://takashialpha.com/storage
 
 

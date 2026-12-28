@@ -12,7 +12,7 @@ Why any of it works the way it does is in the code, next to the thing it explain
 
 ## What it does
 
-**swagsh, on a machine of its own.** `/tty` is not a shell written for the page. It is swagsh as anybody would install it, on a small Linux, on a pc emulated by [v86](https://github.com/copy/v86), all in the visitor's browser: about 4.5 MB, a couple of seconds, then kept by the browser. The server only sends the files, and nothing typed leaves the page unless it is typed to `wget`. While it loads the page says what it is and how far along it is, and if it cannot start it says why. There is no second shell to fall back to.
+**swagsh, on a machine of its own.** `/tty` is not a shell written for the page. It is swagsh as anybody would install it, on a small Linux, on a pc emulated by [v86](https://github.com/copy/v86), all in the visitor's browser: about 4 MB, a couple of seconds, then kept by the browser. The server only sends the files, and nothing typed leaves the page unless it is typed to `wget`. While it loads the page says what it is and how far along it is, and if it cannot start it says why. There is no second shell to fall back to.
 
 The visitor is `guest`, with a home directory, the part of busybox that is of use to an ordinary user for the usual commands, and `lua`: pipes, jobs, completion, history and `vi` all work, because nothing is pretending. The terminal is drawn in the site's own font and colours. It scrolls back, links are links, `ctrl-c` copies if something is selected, and paste is a paste. On a touch device a row of keys sits under the screen for the keys a phone keyboard does not have. `exit` goes back to the front page, and leaving the page is the end of the machine and everything on it.
 

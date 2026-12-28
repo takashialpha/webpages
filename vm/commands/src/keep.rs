@@ -53,6 +53,11 @@ const NOW: &str = "/tmp/keep-now";
 /// How long that may take.
 const PATIENCE: Duration = Duration::from_secs(20);
 
+/// The part of a mode that is what kind of file it is, and two of them.
+const KIND: u32 = 0o170_000;
+const DIRECTORY: u32 = 0o040_000;
+const FILE: u32 = 0o100_000;
+
 /// Everything in a directory that is not a socket or the like, by its path from
 /// there. What disappears while this looks was not there.
 fn walk(root: &Path) -> BTreeMap<PathBuf, Metadata> {
@@ -201,19 +206,41 @@ pub fn now() -> io::Result<()> {
     Ok(())
 }
 
-/// Writes the files the page hands over, where they are not the same already.
-pub fn take(files: &[u8]) -> io::Result<()> {
-    let files = BASE64_STANDARD
-        .decode(files.trim_ascii())
-        .map_err(io::Error::other)?;
-    for file in home::unpack(&files) {
-        let path = Path::new("/").join(OsStr::from_bytes(file.path));
-        if file.mode & 0o170_000 == 0o040_000 {
-            fs::create_dir_all(path)?;
-        } else if file.mode & 0o170_000 == 0o100_000
-            && fs::read(&path).ok().as_deref() != Some(file.contents)
-        {
-            fs::write(path, file.contents)?;
+/// Does here what a program did to its files in the page, from what the page had
+/// before it ran and after. Only that: a file it left alone may be newer here,
+/// when there was too much for the page to be told.
+pub fn take(before: &[u8], after: &[u8]) -> io::Result<()> {
+    let decode = |files: &[u8]| {
+        BASE64_STANDARD
+            .decode(files.trim_ascii())
+            .map_err(io::Error::other)
+    };
+    let (before, after) = (decode(before)?, decode(after)?);
+    let by_path = |files| -> BTreeMap<_, _> {
+        home::unpack(files)
+            .map(|file| (file.path, (file.mode & KIND, file.contents)))
+            .collect()
+    };
+    let (before, after) = (by_path(&before), by_path(&after));
+    let here = |path| Path::new("/").join(OsStr::from_bytes(path));
+
+    // In order, so a directory comes before what is in it.
+    for (path, now) in &after {
+        if before.get(path) == Some(now) {
+            continue;
+        }
+        match *now {
+            (DIRECTORY, _) => fs::create_dir_all(here(path))?,
+            (FILE, contents) => fs::write(here(path), contents)?,
+            _ => {}
+        }
+    }
+    // Nothing at all is what a browser that could not read them says too.
+    if !after.is_empty() {
+        for (path, (kind, _)) in &before {
+            if *kind == FILE && !after.contains_key(path) {
+                let _ = fs::remove_file(here(path));
+            }
         }
     }
     Ok(())

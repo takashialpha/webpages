@@ -24,7 +24,7 @@ use crate::keys::Press;
 use crate::program::{Program, Step};
 use crate::screen::Screen;
 
-/// What the saved games are called in the browser's storage, before a number.
+/// Where the saved games are in the home directory, before a number and `.dsg`.
 const SAVES: &str = ".local/share/doom/doomsav";
 
 /// Longer than this between frames and nobody was looking, in milliseconds. The

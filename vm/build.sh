@@ -85,7 +85,8 @@ EOF
 }
 
 # The C library everything in C is built with, and what tells a compiler to use
-# it, with the kernel's headers among its own: `$cc`, since musl's own takes the place of what asks the linker for 32 bits.
+# it, with the kernel's headers among its own: `$cc`, since musl's own takes the
+# place of what asks the linker for 32 bits.
 cc="$work/libc/bin/musl-gcc -m32 -Wl,-melf_i386"
 export REALGCC=gcc
 libc() {
