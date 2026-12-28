@@ -1,6 +1,0 @@
-#!/bin/swagsh
-# README.md, broken between words to fit the screen. `cat` breaks it wherever
-# the edge happens to be. No wider than is easy to read.
-size=$(stty size)
-cols=${size#* }
-exec fold -s -w "$(( cols < 80 ? cols : 80 ))" /home/guest/README.md

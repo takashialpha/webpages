@@ -16,11 +16,15 @@ Why any of it works the way it does is in the code, next to the thing it explain
 
 The visitor is `guest`, with a home directory and busybox for the usual commands: pipes, jobs, completion, history and `vi` all work, because nothing is pretending. The terminal is drawn in the site's own font and colours. It scrolls back, links are links, `ctrl-c` copies if something is selected, and paste is a paste. On a touch device a row of keys sits under the screen for the keys a phone keyboard does not have. `exit` goes back to the front page, and leaving the page is the end of the machine and everything on it.
 
-**What the site adds to it.** `about` is `README.md`, the [profile README](https://github.com/takashialpha/takashialpha) trimmed down for a console. `resume` and `server` print what the `/resume` and `/status` pages know. `audium` is the music player, below. `tetris`, `snake`, `life` and `stars` are the programs in `bin/`. Those and the login line are answered by the page: `vm/root/bin/page` sends a word down a serial line and `src/requests.rs` answers it, so the resume is still written once and the games are still wasm programs the browser runs itself. A program takes the whole terminal and the shell waits; in a game `q` or `ctrl-c` leaves, and the terminal answers both itself, so nothing that draws can trap you.
+**What the site adds to it.** `about` is `README.md`, the [profile README](https://github.com/takashialpha/takashialpha) trimmed down for a console. `resume` and `server` print what the `/resume` and `/status` pages know. `audium` is the music player, below. `tetris`, `snake`, `life` and `stars` are the programs in `bin/`, and `doom` is Doom, below. All of them, and `forget`, are one program, `vm/commands`, which is linked to under each name and has clap for its arguments. audium's are its own: the build takes the command line, and the version, out of the crate `bin/audium` pins. Those and the login line are answered by the page: it sends a word down a serial line and `src/requests.rs` answers it, so the resume is still written once and the games are still wasm programs the browser runs itself. A program takes the whole terminal and the shell waits; in a game `q` or `ctrl-c` leaves (only `ctrl-c` in Doom), and the terminal answers both itself, so nothing that draws can trap you.
 
 The login banner ends the way ssh's does, with the time and your public address. The address is the one Cloudflare passes along in `CF-Connecting-IP`; it is put on your page and kept nowhere, and without that header, as in a local run, the line is left out.
 
+**Files that stay.** The home directory on the machine is there again on the next visit, kept in the visitor's own browser. `keep` watches it and hands the page an archive of whatever differs from `/etc/skel`, and the page gives that to the next machine as a second initramfs, so Linux has unpacked it before anything starts. Nothing else on the machine can be written to but `/tmp`, which goes with the visit, so there is nothing else to keep. There is room for 2 MB. Two tabs at once each keep the whole of theirs, and the last one to change something wins. swagsh writes its history when it ends, so leaving with `exit` keeps that and closing the tab does not. `forget home`, `forget audium`, `forget doom` or `forget all` starts over, and `/storage` has a button for each, for audium's own page and for a kept file that stops the shell from starting. The two ends are `vm/commands/src/keep.rs` and `src/kept.rs`.
+
 **audium, with something to play.** `/audium` opens it straight away, about 1 MB and no Linux to wait for, and `audium` in the tty is the same thing. It is the same crate its own command is built from, with the browser for a sound card and a disk. It comes with three songs, all in the public domain, and `f` imports the visitor's own. Those are kept in their browser, playlists and edits included, and never sent anywhere. It goes on playing in a tab nobody is looking at. `bin/audium` is the program, `src/jukebox.rs` is what plays and keeps, and `songs/build.sh` is where the three come from.
+
+**Doom.** The shareware episode, in [somebody's build](https://github.com/jacobenget/doom.wasm) of the real one for WebAssembly, which `doom/build.sh` fetches at a pinned version and checksum. It is about 2 MB and only whoever runs `doom` downloads it. It is not a program like the ones in `bin/`: it draws pixels on a canvas and needs to know when a key is let go, and `src/doom.rs` is all of what it runs on. Saved games stay in the browser. It has no sound.
 
 **A front page that is a feed.** The two things to try, the resume, and how the site is doing, with a card each, and then what is read off things rather than posted. First the last release of each project, then the past year's commit count and the stars on the pinned repositories, all of which the server asks GitHub for every six hours and keeps in memory; both lists of repositories are in `src/server/github.rs`, since pins are only in GitHub's GraphQL API, which wants a token. Between them is where to donate. The art card, last, is some ASCII art of mine, read off the server's disk from `ART_PATH` on every render, so editing the file is how it changes. An item with nothing to show is left out rather than shown empty.
 
@@ -45,14 +49,14 @@ Then:
 ```sh
 just serve   # build the programs and the machine, then serve on [::1]:3000
 just build   # release build into target/release and target/site
-just check   # what CI runs: fmt, clippy for ssr, hydrate and the programs, unused deps, build
+just check   # what CI runs: fmt, clippy for ssr, hydrate, the programs and the machine's commands, unused deps, build
 ```
 
 `just --list` has the rest. The address comes from `site-addr` in `Cargo.toml`, or `LEPTOS_SITE_ADDR`.
 
 One site takes a few builds. `just guests` builds the programs, which compile for a different target, `just songs` fetches the songs audium has to start with, and `just vm` builds the machine; each hashes its filenames and leaves a `hash.txt` in `public/`, and cargo-leptos copies that into the site. Build with `just build` rather than `cargo leptos build` on its own, or `/tty` has nothing to start.
 
-`just vm` compiles a kernel, so it wants a C compiler, `make`, `flex`, `bison` and `bc`, and takes a few minutes the first time; after that only what changed. `just vm filesystem publish` is the quick one after editing `vm/root`. swagsh comes from crates.io, so there is nothing else to clone. To try changes of your own to it, say where your checkout is:
+`just vm` compiles a kernel and busybox, so it wants a C compiler that also does 32-bit (`gcc-multilib` on Debian and Ubuntu, `lib32-gcc-libs` on Arch), `make`, `flex`, `bison` and `bc`, and takes a few minutes the first time; after that only what changed. `just vm filesystem publish` is the quick one after editing `vm/root`. swagsh comes from crates.io, so there is nothing else to clone. To try changes of your own to it, say where your checkout is:
 
 ```sh
 SWAGSH=/path/to/swagsh just serve
@@ -118,12 +122,13 @@ adds a line per request with its method, path, status and duration.
 
 ## Layout
 
-A workspace: the site at the root, the programs under `bin/`, one crate each, and what they share under `lib/`. The machine is not a crate: it is `vm/build.sh`, the kernel's configuration, and in `vm/root` the files that are on it.
+A workspace: the site at the root, the programs under `bin/`, one crate each, and what they share under `lib/`. The machine is `vm/build.sh`, what the kernel and busybox are configured with, one crate for its own commands in `vm/commands`, and in `vm/root` the files that are on it.
 
 ```
 .
 ├── bin/         the programs
 ├── lib/guest/   what they need from the terminal
+├── doom/        where Doom is fetched from
 ├── content/     everything the site says
 ├── deploy/      unit, deploy script, proxy config
 ├── design/      what the icons, the share image and the font's extra characters are drawn from
@@ -150,7 +155,7 @@ Export `frame` to draw one frame at a time, given the milliseconds since the las
 
 Keys arrive as the bytes a terminal would send, escape sequences included, so an arrow is `esc [ A`. `lib/guest` wraps all of this: the imports, a keyboard that puts those sequences back together, and the chrome the programs draw the same way.
 
-To add one, make a directory under `bin/`, which the workspace and `just guests` both glob, and add it to `PROGRAMS` in `src/program.rs`, as a picture or as an app, and `just vm filesystem publish` gives the machine a command for it. The filenames carry a content hash, so a changed program gets a new URL and can be cached forever; the server reads `hash.txt` once and hands the names to the terminal.
+To add one, make a directory under `bin/`, which the workspace and `just guests` both glob, and add it to `PROGRAMS` in `src/program.rs`, as a picture or as an app, and to the commands in `vm/commands/src/main.rs`; `just vm commands filesystem publish` puts that on the machine. The filenames carry a content hash, so a changed program gets a new URL and can be cached forever; the server reads `hash.txt` once and hands the names to the terminal.
 
 ## Fonts
 

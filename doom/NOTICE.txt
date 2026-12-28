@@ -1,0 +1,9 @@
+
+doom.*.wasm is Doom, by id Software, built for WebAssembly by Jacob Enget out of
+doomgeneric. Unmodified, as doom.wasm @version@. GPL-2.0.
+  https://github.com/jacobenget/doom.wasm/tree/v@version@
+  license: https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
+
+In it is the shareware episode, "Knee-Deep in the Dead", which is id Software's
+and not free software: they let it be passed on whole and free of charge. The
+rest of the game is for sale, and worth it.

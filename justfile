@@ -13,13 +13,13 @@ default:
 build: guests songs vm
     cargo leptos build --release
 
-# build the guest programs into public/, which cargo-leptos copies into the site
+# build the guest programs and fetch doom into public/, which cargo-leptos copies into the site
 guests:
     #!/bin/sh
     set -eu
     # Whatever is in bin/, the same list the workspace globs.
     names=$(ls bin)
-    cargo build --profile guest --target wasm32-wasip1 --workspace --exclude webpages
+    cargo build --profile guest --target wasm32-wasip1 --workspace --exclude webpages --exclude commands
     # Content-hashed, the way cargo-leptos names the bundle, so a program can
     # be cached forever and a changed one gets a new URL. `hash.txt` is how the
     # server learns the names; see program.rs. Emptied first, or yesterday's
@@ -37,6 +37,8 @@ guests:
     # Whose audium is, and where the source of this very build is.
     audium=$(sed -n 's/^audium = "=\(.*\)"$/\1/p' bin/audium/Cargo.toml)
     sed "s/@audium@/${audium:-main}/g" bin/audium/NOTICE.txt > public/bin/NOTICE.txt
+    # And one that is not built here.
+    ./doom/build.sh
 
 # fetch the songs audium has to start with into public/
 songs:
@@ -56,20 +58,21 @@ serve: guests songs vm
     cargo leptos serve --release
 
 # everything CI runs
-check: fmt (lint "ssr") (lint "hydrate") (lint "guests") deps build
+check: fmt (lint "ssr") (lint "hydrate") (lint "guests") (lint "machine") deps build
 
 # check formatting
 fmt:
     cargo fmt --all -- --check
 
-# lint one target: ssr, hydrate, or guests
+# lint one target: ssr, hydrate, guests, or machine
 lint target:
     #!/bin/sh
     set -eu
     case "{{ target }}" in
       ssr)     args="--no-default-features --features ssr --all-targets" ;;
       hydrate) args="--no-default-features --features hydrate --target wasm32-unknown-unknown" ;;
-      guests)  args="--workspace --exclude webpages --target wasm32-wasip1" ;;
+      guests)  args="--workspace --exclude webpages --exclude commands --target wasm32-wasip1" ;;
+      machine) args="--package commands --target i686-unknown-linux-musl" ;;
       *) echo "no such target: {{ target }}" >&2; exit 1 ;;
     esac
     cargo clippy $args -- -D warnings
@@ -108,7 +111,9 @@ bump:
     audium=$(latest audium)
     sed -i "s/^swagsh=.*/swagsh=$swagsh/" vm/build.sh
     sed -i "s/^audium = .*/audium = \"=$audium\"/" bin/audium/Cargo.toml
-    cargo update --quiet audium
+    # All of it, and not audium alone: asked for one, cargo settles for whatever
+    # versions of its dependencies are in the lockfile already.
+    cargo update --quiet
     echo "swagsh $swagsh, audium $audium"
 
 # throw away everything built

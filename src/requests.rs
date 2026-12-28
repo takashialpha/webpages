@@ -2,11 +2,11 @@
 //!
 //! The terminal is a computer of its own, and some of what is worth having on
 //! it is the site's: the resume, how the server is doing, the programs in
-//! `bin/`. So the machine has a command for each, `vm/root/bin/page`, that
+//! `bin/`. So the machine has a command for each, `vm/commands`, that
 //! sends its name down a serial line, and this is what answers.
 //!
 //! ```text
-//! machine: <id> <name> [arguments]
+//! machine: <id> <name> [argument]
 //! page:    <id> <status>\n<text>\x04
 //! ```
 
@@ -15,6 +15,7 @@ mod server;
 
 use serde::{Deserialize, Serialize};
 
+use crate::kept::Kept;
 use crate::program::{self, Kind};
 
 /// Ends an answer: end of transmission, which text has no use for.
@@ -42,6 +43,7 @@ pub struct Facts {
 pub struct Request {
     id: String,
     name: String,
+    argument: Option<String>,
 }
 
 /// What a request comes to.
@@ -50,6 +52,8 @@ pub enum Reply {
     Said(String),
     /// A program to run first. The answer comes when it is done.
     Run(String, Kind),
+    /// Something to delete first.
+    Forget(&'static [Kept]),
     Refused(String),
 }
 
@@ -75,6 +79,7 @@ impl Request {
         Some(Self {
             id: words.next()?.to_owned(),
             name: words.next()?.to_owned(),
+            argument: words.next().map(ToOwned::to_owned),
         })
     }
 
@@ -84,6 +89,7 @@ impl Request {
             "login" => Reply::Said(facts.login.clone().unwrap_or_default()),
             "resume" => Reply::Said(resume::resume(cols)),
             "server" => Reply::Said(server::server(facts.uptime, cols)),
+            "forget" => Reply::Forget(Kept::named(self.argument.as_deref().unwrap_or_default())),
             name => match facts.program(name) {
                 Ok((url, kind)) => Reply::Run(url, kind),
                 Err(problem) => Reply::Refused(problem),

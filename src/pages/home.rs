@@ -90,6 +90,7 @@ pub fn Home() -> impl IntoView {
                 <a href=SPONSOR target="_blank" rel="noreferrer">
                     "sponsor"
                 </a>
+                <a href="/storage">"storage"</a>
                 <a href="/NOTICE.txt">"licenses"</a>
             </footer>
         </main>

@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/swagsh
 # One login, with swagsh for a shell. When it ends, so does the visit. Held
 # until the page has said how large its screen is, which is the first thing it
 # says, so the greeting is laid out for the right one.
@@ -7,4 +7,6 @@ chown guest /dev/ttyS0
 # Job control, so the login starts out holding the terminal.
 set -m
 su -l guest
+# The shell writes its history as it ends, and the page is about to leave.
+keep --once
 echo exit >/dev/ttyS1

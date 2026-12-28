@@ -1,8 +1,0 @@
-#!/bin/swagsh
-# What there is to play. Each is a command.
-cat <<'EOF'
-  tetris  stack the falling blocks
-  snake   eat, grow, do not bite yourself
-  life    conway's game of life
-  stars   a drifting starfield
-EOF

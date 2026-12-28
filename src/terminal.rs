@@ -7,9 +7,10 @@
 //! and the loop that drives it. Both are `Copy` handles, so the handlers here
 //! can hold them without ceremony.
 
-use leptos::ev::{ClipboardEvent, KeyboardEvent, MouseEvent};
+use leptos::ev::{ClipboardEvent, KeyboardEvent, MouseEvent, PointerEvent};
 use leptos::html;
 use leptos::prelude::*;
+use leptos::wasm_bindgen::JsCast;
 
 mod alt;
 mod session;
@@ -181,15 +182,21 @@ pub fn Terminal(
     /// makes it good in one that has wedged.
     ///
     /// An app gets both. `q` is a letter in the name of a song, and it has
-    /// things to put away before it goes.
+    /// things to put away before it goes. What draws on a canvas gets `q`, which
+    /// is as good a key as any to a game.
     #[expect(
         clippy::items_after_statements,
         reason = "it belongs beside the handlers that call it"
     )]
     fn play(alt: Alt, kind: Kind, press: Press<'_>) -> bool {
-        let leaves = press.key.eq_ignore_ascii_case("q")
-            || (press.ctrl && press.key.eq_ignore_ascii_case("c"));
-        if kind == Kind::Picture && leaves {
+        let quits = press.key.eq_ignore_ascii_case("q");
+        let interrupts = press.ctrl && press.key.eq_ignore_ascii_case("c");
+        let leaves = match kind {
+            Kind::Picture => quits || interrupts,
+            Kind::Canvas => interrupts,
+            Kind::App => false,
+        };
+        if leaves {
             alt.leave();
             return true;
         }
@@ -243,6 +250,8 @@ pub fn Terminal(
         }
     };
 
+    let on_keyup = move |event: KeyboardEvent| alt.release(Some(&event.key()));
+
     // What the input holds, as of the last time it was looked at. A phone's
     // keyboard may take back what it put there and put something else, a letter
     // at a time or a word, so what is sent is the difference.
@@ -263,6 +272,8 @@ pub fn Terminal(
             for letter in value.chars().skip(same) {
                 press(plain(letter.encode_utf8(&mut [0; 4])));
             }
+            // Nor does it say when they were let go.
+            alt.release(None);
         }
         // Not under a word still being composed: the keyboard loses its place.
         if composing.get_value() {
@@ -301,6 +312,9 @@ pub fn Terminal(
             tabindex="-1"
             on:click=on_click
             on:keydown=on_keydown
+            on:keyup=on_keyup
+            // A key let go somewhere else is never heard of here.
+            on:focusout=move |_| alt.release(None)
             on:paste=on_paste
         >
             // Says what this is, while there is nothing else to look at, and
@@ -319,11 +333,42 @@ pub fn Terminal(
                         class="alt"
                         class:picture=move || alt.showing() == Some(Kind::Picture)
                         class:app=move || alt.showing() == Some(Kind::App)
+                        class:canvas=move || alt.showing() == Some(Kind::Canvas)
                         // There is nothing to be read in a picture.
                         aria-hidden=move || {
                             (alt.showing() == Some(Kind::Picture)).then_some("true")
                         }
                     >
+                        <Show when=move || alt.showing() == Some(Kind::Canvas)>
+                            // Firing is the one thing a pointer is good for. The
+                            // default is prevented so focus, and with it the
+                            // keys, stays where it is.
+                            <canvas
+                                on:pointerdown=move |event| {
+                                    event.prevent_default();
+                                    press(plain("f"));
+                                }
+                                on:mousedown=move |event| event.prevent_default()
+                                on:pointerup=move |_| alt.release(Some("f"))
+                                on:pointerleave=move |_| alt.release(Some("f"))
+                                // Nor does a tap bring a phone's keyboard back up
+                                // over it.
+                                on:click=move |event| {
+                                    if JsCast::dyn_ref::<PointerEvent>(&event)
+                                        .is_some_and(|event| event.pointer_type() == "touch")
+                                    {
+                                        event.stop_propagation();
+                                    }
+                                }
+                            ></canvas>
+                            <p class="controls touch">
+                                "tap the picture to fire, enter opens doors"
+                            </p>
+                            <p class="controls">
+                                "wasd or arrows to move, f or click to fire, space to open, shift \
+                                 to run, esc for the menu, ctrl-c to leave"
+                            </p>
+                        </Show>
                         {move || {
                             alt.rows()
                                 .into_iter()
@@ -450,23 +495,36 @@ pub fn Terminal(
                     aria-pressed=move || ctrl.get().to_string()
                     on:pointerdown=move |event| {
                         event.prevent_default();
-                        ctrl.update(|held| *held = !*held);
+                        // What ctrl is wanted for there, and there may be no
+                        // keyboard up to have a `c` on.
+                        if alt.is_showing() == Some(Kind::Canvas) {
+                            alt.leave();
+                        } else {
+                            ctrl.update(|held| *held = !*held);
+                        }
                     }
                 >
-                    "ctrl"
+                    {move || if alt.showing() == Some(Kind::Canvas) { "quit" } else { "ctrl" }}
                 </button>
                 {KEYS
                     .map(|(label, key)| {
+                        // A game has no use for tab, and does for enter.
+                        let swapped = move |canvas| {
+                            if canvas && key == "Tab" { ("enter", "Enter") } else { (label, key) }
+                        };
+                        let now = move || swapped(alt.is_showing() == Some(Kind::Canvas)).1;
                         view! {
                             <button
                                 class="key"
                                 type="button"
                                 on:pointerdown=move |event| {
                                     event.prevent_default();
-                                    press(plain(key));
+                                    press(plain(now()));
                                 }
+                                on:pointerup=move |_| alt.release(Some(now()))
+                                on:pointerleave=move |_| alt.release(Some(now()))
                             >
-                                {label}
+                                {move || swapped(alt.showing() == Some(Kind::Canvas)).0}
                             </button>
                         }
                     })

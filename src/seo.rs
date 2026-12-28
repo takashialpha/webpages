@@ -11,7 +11,7 @@ use crate::SITE_URL;
 
 /// Pages that work but are not for search results. They say so in their head,
 /// and the sitemap leaves them out; both read this.
-pub const UNLISTED: &[&str] = &["/status"];
+pub const UNLISTED: &[&str] = &["/status", "/storage"];
 
 /// The share image. The number goes up when the picture changes: everything
 /// that shows one, Cloudflare included, caches it by its address.

@@ -82,6 +82,9 @@ mod browser {
     impl Machine {
         /// Fetches the parts and switches it on.
         ///
+        /// `home` is a second root filesystem, unpacked over the first: the
+        /// files kept from the last visit, or nothing.
+        ///
         /// `progress` is told how much is here, from 0 to 1. `heard` is told
         /// every byte the machine sends, for as long as it runs.
         ///
@@ -95,6 +98,7 @@ mod browser {
         )]
         pub async fn start(
             manifest: &str,
+            home: &[u8],
             progress: impl Fn(f64) + 'static,
             heard: impl Fn(Line, u8) + 'static,
         ) -> Result<Self, String> {
@@ -107,15 +111,16 @@ mod browser {
                     .ok_or_else(|| format!("{name} is not in this build of the site"))
             };
             // The way it wants a file that has been fetched already.
-            let file =
-                |name: &str| Ok::<_, String>(object(&[("buffer", part(name)?.buffer().into())]));
+            let wrap = |bytes: &Uint8Array| object(&[("buffer", bytes.buffer().into())]);
+            let file = |name: &str| Ok::<_, String>(wrap(&part(name)?));
+            let root = followed_by(&part("root.gz")?, home);
 
             let options = object(&[
                 ("wasm_fn", processor(part("v86.wasm")?)),
                 ("bios", file("seabios.bin")?),
                 ("vga_bios", file("vgabios.bin")?),
                 ("bzimage", file("kernel.bin")?),
-                ("initrd", file("root.gz")?),
+                ("initrd", wrap(&root)),
                 ("cmdline", KERNEL_LINE.into()),
                 ("memory_size", MEMORY.into()),
                 ("vga_memory_size", VIDEO.into()),
@@ -167,6 +172,16 @@ mod browser {
                 .send
                 .call2(&self.emulator, &number.into(), &Uint8Array::from(bytes));
         }
+    }
+
+    /// One root filesystem after another, which is how Linux takes more than one:
+    /// each has to start at a multiple of four bytes.
+    fn followed_by(first: &Uint8Array, second: &[u8]) -> Uint8Array {
+        let start = first.length().next_multiple_of(4);
+        let mut bytes = first.to_vec();
+        bytes.resize(start as usize, 0);
+        bytes.extend_from_slice(second);
+        Uint8Array::from(bytes.as_slice())
     }
 
     /// Everything at once, and counted together: it is one wait to whoever is
@@ -331,6 +346,7 @@ impl Machine {
     /// Always.
     pub fn start(
         _manifest: &str,
+        _home: &[u8],
         _progress: impl Fn(f64) + 'static,
         _heard: impl Fn(Line, u8) + 'static,
     ) -> std::future::Ready<Result<Self, String>> {

@@ -3,8 +3,8 @@
 # swagsh in it. `just vm` runs this; the page fetches what it leaves in
 # public/vm/.
 #
-# The kernel is compiled here, from kernel.org's source and vm/kernel.config.
-# busybox and its C library are Alpine's. swagsh is its release on crates.io, or
+# The kernel is compiled here, from kernel.org's source and vm/kernel.config, and
+# so is busybox, with vm/busybox.config and musl for a C library. swagsh is its release on crates.io, or
 # a checkout named in $SWAGSH.
 set -eu
 
@@ -12,8 +12,10 @@ set -eu
 swagsh=1.0.3
 linux=6.18.71
 linux_sha256=d11c81147c62c5e79497a5b21c53e157cc76ffca768b677f52d8433664896536
-alpine=3.25.1
-alpine_sha256=791a9ba30055c227a16aa05a0a21fc8c5c25c148861b0ce238c6082ca892d17e
+busybox=1.38.0
+busybox_sha256=34f9ea6ff8636f2c9241153b9114eefa9e65674a45318ae1ef95bb5f31c53bb2
+musl=1.2.6
+musl_sha256=d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a
 v86=0.5.530
 v86_sha256=5a917692a77f13b124fbad79099fa0f23537a005ac9ce2c91501ff7030c18f42
 # The firmware is in v86's repository and not in its package.
@@ -40,6 +42,23 @@ fetch() {
     echo "$2  $file" | sha256sum --check --quiet
 }
 
+# Unpacks the kernel's source, unless it is there.
+linux_source() {
+    fetch "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$linux.tar.xz" "$linux_sha256"
+    [ -d "linux-$linux" ] || tar xf "dl/linux-$linux.tar.xz"
+}
+
+# Whether the settings in $1 are all in $2. One whose requirements are missing is
+# dropped without a word.
+took() {
+    for option in $(grep -o '^CONFIG_[A-Z0-9_]*=.*' "$1"); do
+        grep -qxF "$option" "$2" || { echo "$1: $option did not take" >&2; exit 1; }
+    done
+    for option in $(sed -n 's/^# \(CONFIG_[A-Z0-9_]*\) is not set$/\1/p' "$1"); do
+        ! grep -q "^$option=" "$2" || { echo "$1: $option is still on" >&2; exit 1; }
+    done
+}
+
 kernel() {
     # Compiling takes minutes, so not again until something it is made of
     # changes.
@@ -48,26 +67,74 @@ $linux
 EOF
 )
     if [ "$(cat kernel/built 2>/dev/null)" != "$want" ]; then
-        fetch "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$linux.tar.xz" "$linux_sha256"
-        [ -d "linux-$linux" ] || tar xf "dl/linux-$linux.tar.xz"
+        linux_source
         set -- make -C "linux-$linux" "O=$work/kernel" ARCH=i386 -s
         "$@" KCONFIG_ALLCONFIG="$root/vm/kernel.config" allnoconfig
-        # An option whose requirements are missing is dropped without a word.
-        for option in $(grep -o '^CONFIG_[A-Z0-9_]*=.*' "$root/vm/kernel.config"); do
-            grep -qxF "$option" kernel/.config || { echo "kernel: $option did not take" >&2; exit 1; }
-        done
-        for option in $(sed -n 's/^# \(CONFIG_[A-Z0-9_]*\) is not set$/\1/p' "$root/vm/kernel.config"); do
-            ! grep -q "^$option=" kernel/.config || { echo "kernel: $option is still on" >&2; exit 1; }
-        done
+        took "$root/vm/kernel.config" kernel/.config
         "$@" "-j$(nproc)" bzImage
         echo "$want" > kernel/built
     fi
 }
 
-# v86 is a 32-bit machine, so swagsh is built for one, with nothing to link to.
+# busybox, which is every command that is not swagsh's or the site's.
+tools() {
+    want=$(cat "$root/vm/busybox.config" - <<EOF | sha256sum
+$busybox $musl $linux
+EOF
+)
+    if [ "$(cat tools/built 2>/dev/null)" != "$want" ]; then
+        fetch "https://busybox.net/downloads/busybox-$busybox.tar.bz2" "$busybox_sha256"
+        fetch "https://musl.libc.org/releases/musl-$musl.tar.gz" "$musl_sha256"
+        linux_source
+        rm -rf tools
+        mkdir -p tools/musl
+        tar xjf "dl/busybox-$busybox.tar.bz2" -C tools
+        tar xzf "dl/musl-$musl.tar.gz" -C tools
+
+        make -C "linux-$linux" "O=$work/tools/linux" ARCH=i386 -s headers
+        (
+            cd "tools/musl-$musl"
+            CC="gcc -m32" AR=ar RANLIB=ranlib CFLAGS=-Os ./configure --target=i386 --prefix="$work/tools/musl" \
+                --syslibdir="$work/tools/musl/lib" --disable-shared --enable-wrapper=gcc
+            make -s "-j$(nproc)" install
+        ) > tools/musl.log 2>&1 || { tail -n 20 tools/musl.log >&2; exit 1; }
+
+        (
+            cd "tools/busybox-$busybox"
+            # Without the time in it, or every build would be another file.
+            export KCONFIG_NOTIMESTAMP=1
+            make -s defconfig
+            # Each option only once, or which one counts is anybody's guess: ours,
+            # then those directories, then what it sets by itself.
+            cp "$root/vm/busybox.config" wanted
+            grep -rhoE '^//config:config [A-Z0-9_]+' \
+                networking modutils mailutils printutils runit sysklogd |
+                sed 's/.* \(.*\)/# CONFIG_\1 is not set/' > off
+            for more in off .config; do
+                grep -oE 'CONFIG_[A-Z0-9_]+' wanted > names
+                grep -vwFf names "$more" >> wanted
+            done
+            mv wanted .config
+            yes '' | make -s oldconfig
+            # musl's wrapper takes the place of what tells the linker it is for
+            # 32 bits.
+            cc="$work/tools/musl/bin/musl-gcc -m32 -Wl,-melf_i386"
+            REALGCC=gcc make -s "-j$(nproc)" "CC=$cc" \
+                "EXTRA_CFLAGS=-isystem $work/tools/linux/usr/include" busybox
+        ) > tools/busybox.log 2>&1 || { tail -n 20 tools/busybox.log >&2; exit 1; }
+        took "$root/vm/busybox.config" "tools/busybox-$busybox/.config"
+        cp "tools/busybox-$busybox/busybox" tools/busybox
+        cp "tools/musl-$musl/COPYRIGHT" tools/COPYRIGHT
+        echo "$want" > tools/built
+    fi
+}
+
+# v86 is a 32-bit machine, so what is built for it is too, with nothing to link
+# to.
+target=i686-unknown-linux-musl
+export CARGO_TARGET_I686_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
+
 shell() {
-    target=i686-unknown-linux-musl
-    export CARGO_TARGET_I686_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
     if [ -n "${SWAGSH:-}" ]; then
         set -- --path "$SWAGSH"
     else
@@ -77,39 +144,87 @@ shell() {
         --target-dir "$work/swagsh-target" --root "$work/swagsh" swagsh
 }
 
-# The root filesystem, unpacked into memory when the kernel starts: busybox and
-# the C library it wants, swagsh, and what is in vm/root.
+# The machine's own commands, from vm/commands.
+commands() {
+    cargo build --manifest-path "$root/Cargo.toml" --target-dir "$root/target" --quiet \
+        --profile guest --target "$target" --package commands
+    cp "$root/target/$target/guest/commands" commands
+    # It is every command it is called, and one is to say what those are.
+    ln -sf commands links
+}
+
+# swagsh's settings, with every one of them there to be read and changed. It
+# writes that file itself the first time it starts, so it is asked to, and what
+# has to be otherwise on this machine is changed after. A 32-bit program runs on
+# a 64-bit Linux as it is.
+settings() {
+    file=settings/swagsh/config.toml
+    rm -rf settings
+    mkdir settings
+    HOME=$work/settings XDG_CONFIG_HOME=$work/settings swagsh/bin/swagsh -i </dev/null >/dev/null 2>&1 || true
+    [ -s "$file" ] || { echo "settings: swagsh did not write any" >&2; exit 1; }
+
+    setting banner '"logo"'
+    setting run '["motd"]'
+    setting man false
+    sed -i '2s/.*/# Every value is the default, but for three: this machine greets with `motd`\
+# (banner and run), and has no man pages to read options from (man). Change one,\
+# or delete it to go back to the default. A new shell reads it: `exec swagsh`./' "$file"
+}
+
+# Gives a setting another value, and leaves the comment after it where it was.
+setting() {
+    grep -q "^$1 = .*#" "$file" || { echo "settings: swagsh has no $1" >&2; exit 1; }
+    awk -v name="$1" -v value="$2" '
+        index($0, name " = ") == 1 && !done {
+            at = index($0, "#")
+            printf "%-" (at - 1) "s%s\n", name " = " value, substr($0, at)
+            done = 1
+            next
+        }
+        { print }' "$file" > "$file.new"
+    mv "$file.new" "$file"
+}
+
+# The root filesystem, unpacked into memory when the kernel starts: busybox,
+# swagsh, the site's own commands, and what is in vm/root.
 filesystem() {
-    fetch "https://dl-cdn.alpinelinux.org/alpine/v${alpine%.*}/releases/x86/alpine-minirootfs-$alpine-x86.tar.gz" "$alpine_sha256"
-    rm -rf alpine
-    mkdir alpine
-    tar xzf "dl/alpine-minirootfs-$alpine-x86.tar.gz" -C alpine
+    settings
 
     # The kernel's own tool, because it writes owners and device nodes without
     # having to be root.
     {
-        for dir in dev proc sys sbin usr usr/bin usr/sbin lib bin etc home tmp; do
+        for dir in dev proc sys sbin usr usr/bin usr/sbin bin etc home tmp; do
             echo "dir /$dir 755 0 0"
         done
         echo "nod /dev/console 600 0 0 c 5 1"
         echo "slink /init /bin/busybox 777 0 0"
-        echo "file /bin/busybox $work/alpine/bin/busybox 755 0 0"
-        echo "file /lib/ld-musl-i386.so.1 $work/alpine/lib/ld-musl-i386.so.1 755 0 0"
+        echo "file /bin/busybox $work/tools/busybox 755 0 0"
+        tools/busybox --list-full | while read -r path; do
+            echo "slink /$path /bin/busybox 777 0 0"
+        done
+        # For whatever wants one by that name: a script, or `!` in vi.
+        echo "slink /bin/sh /bin/swagsh 777 0 0"
         echo "file /bin/swagsh $work/swagsh/bin/swagsh 755 0 0"
-        # Alpine's links are busybox's list of its own commands.
-        find alpine -type l -lname /bin/busybox -printf 'slink /%P /bin/busybox 777 0 0\n'
-        # What the page is asked for: two things to read, and every program.
-        for name in resume server $(ls "$root/bin"); do
-            echo "slink /usr/bin/$name /bin/page 777 0 0"
+        echo "file /bin/commands $work/commands 755 0 0"
+        ./links | while read -r link; do
+            echo "slink $link /bin/commands 777 0 0"
         done
 
         cd "$root/vm/root"
         find etc bin -type f -printf '%m %p\n' | while read -r mode path; do
             echo "file /$path $root/vm/root/$path $mode 0 0"
         done
-        find home -mindepth 1 -type d -printf 'dir /%p 755 1000 1000\n'
-        find home -type f -printf "file /%p $root/vm/root/%p 644 1000 1000\n"
-        echo "file /home/guest/README.md $root/content/README.md 644 1000 1000"
+        # The home directory, and what it was, to tell what changed. See
+        # vm/commands/src/keep.rs.
+        for place in "/etc/skel 0 0" "/home/guest 1000 1000"; do
+            home=${place%% *} owner=${place#* }
+            for dir in "" /.config /.config/swagsh; do
+                echo "dir $home$dir 755 $owner"
+            done
+            echo "file $home/.config/swagsh/config.toml $work/settings/swagsh/config.toml 644 $owner"
+            echo "file $home/README.md $root/content/README.md 644 $owner"
+        done
         cd "$work"
     } > root.list
     kernel/usr/gen_init_cpio -t 0 root.list | gzip -9n > root.gz
@@ -144,13 +259,14 @@ EOF
     # Whose it all is, and where its source is. The licenses ask for that. The
     # versions are the ones above, so it cannot name another.
     sed -e "s/@swagsh@/$swagsh/g" -e "s/@linux@/$linux/g" -e "s/@v86@/$v86/g" \
-        -e "s/@bios@/$bios/g" -e "s/@alpine@/$alpine/g" -e "s/@branch@/${alpine%.*}/g" \
+        -e "s/@bios@/$bios/g" -e "s/@busybox@/$busybox/g" -e "s/@musl@/$musl/g" \
         "$root/vm/NOTICE.txt" > "$out/NOTICE.txt"
     cp package/LICENSE "$out/v86-LICENSE.txt"
+    cp tools/COPYRIGHT "$out/musl-COPYRIGHT.txt"
     cat "$out/hash.txt"
 }
 
 # All of it, or the parts named.
-for part in ${*:-kernel shell filesystem emulator publish}; do
+for part in ${*:-kernel tools shell commands filesystem emulator publish}; do
     "$part"
 done

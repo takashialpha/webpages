@@ -17,7 +17,9 @@
 pub mod app;
 pub mod clock;
 pub mod console;
+pub mod doom;
 pub mod jukebox;
+pub mod kept;
 pub mod keys;
 pub mod machine;
 #[cfg(feature = "ssr")]

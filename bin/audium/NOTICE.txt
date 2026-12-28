@@ -13,5 +13,5 @@ is also how to build this file. AGPL-3.0-or-later.
 The libraries both are built with are named, with their versions, in Cargo.lock
 in that repository, and each is under its own license.
 
-The other programs here, tetris, snake, life and stars, are the site's, under
-the site's license.
+The programs tetris, snake, life and stars are the site's, under the site's
+license.

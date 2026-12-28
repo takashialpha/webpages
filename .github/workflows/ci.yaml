@@ -40,7 +40,7 @@ jobs:
       # The names `just lint` knows. What each one actually passes to clippy
       # lives in the justfile, so CI and a local run cannot disagree.
       matrix:
-        target: [ssr, hydrate, guests]
+        target: [ssr, hydrate, guests, machine]
     steps:
       - uses: actions/checkout@v7
 
@@ -48,7 +48,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-          targets: wasm32-unknown-unknown, wasm32-wasip1
+          targets: wasm32-unknown-unknown, wasm32-wasip1, i686-unknown-linux-musl
 
       - name: Install just
         uses: taiki-e/install-action@v2
@@ -107,7 +107,10 @@ jobs:
             target/vm/kernel/built
             target/vm/kernel/usr/gen_init_cpio
             target/vm/kernel/arch/x86/boot/bzImage
-          key: vm-${{ hashFiles('vm/build.sh', 'vm/kernel.config') }}
+            target/vm/tools/built
+            target/vm/tools/busybox
+            target/vm/tools/COPYRIGHT
+          key: vm-${{ hashFiles('vm/build.sh', 'vm/kernel.config', 'vm/busybox.config') }}
           # Any earlier one will do: the script knows whether the kernel in it
           # is still the right one, and a new swagsh changes the script too.
           restore-keys: vm-
@@ -119,7 +122,7 @@ jobs:
           key: songs-${{ hashFiles('songs/build.sh') }}
 
       - name: Install what a kernel is built with
-        run: sudo apt-get update && sudo apt-get install -y bc bison flex
+        run: sudo apt-get update && sudo apt-get install -y bc bison flex gcc-multilib
 
       # The guests and the machine as well as the site, which is what a deploy
       # ships.

@@ -5,7 +5,7 @@ use leptos_meta::{HashedStylesheet, Link, MetaTags, provide_meta_context};
 use leptos_router::components::{Route, Router, Routes};
 use leptos_router::path;
 
-use crate::pages::{Audium, Home, NotFound, Resume, Status, Tty};
+use crate::pages::{Audium, Home, NotFound, Resume, Status, Storage, Tty};
 
 #[must_use]
 pub fn shell(options: LeptosOptions) -> impl IntoView {
@@ -60,6 +60,7 @@ pub fn App() -> impl IntoView {
                 <Route path=path!("/audium") view=Audium/>
                 <Route path=path!("/resume") view=Resume/>
                 <Route path=path!("/status") view=Status/>
+                <Route path=path!("/storage") view=Storage/>
             </Routes>
         </Router>
     }

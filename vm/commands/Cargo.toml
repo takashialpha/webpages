@@ -1,0 +1,29 @@
+[package]
+name = "commands"
+version = "0.0.0"
+description = "What the machine in the tty has of its own: the commands, and what keeps its files."
+keywords = ["terminal"]
+categories = ["command-line-utilities"]
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+readme.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The page keeps the home directory as text.
+base64 = "0"
+# `wrap_help` breaks what `--help` says between words, for a phone.
+clap = { version = "4", features = ["derive", "wrap_help"] }
+# No stream: one thread, which has nothing to do but wait.
+inotify = { version = "0", default-features = false }
+terminal_size = "0"
+
+# Finds audium, for its command line. See build.rs.
+[build-dependencies]
+serde_json = "1"

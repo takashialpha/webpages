@@ -8,9 +8,16 @@ swagsh @swagsh@, the shell. GPL-3.0-or-later.
 Linux @linux@, the kernel. GPL-2.0. Unmodified, configured by vm/kernel.config.
   https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-@linux@.tar.xz
 
-busybox (GPL-2.0) and musl (MIT), from Alpine Linux @alpine@. Unmodified.
-  https://dl-cdn.alpinelinux.org/alpine/v@branch@/releases/x86/
-  source: https://gitlab.alpinelinux.org/alpine/aports, branch @branch@-stable
+The machine's own commands, from vm/commands in the site's repository, which names
+the libraries they are built with in Cargo.lock. AGPL-3.0-or-later.
+  https://github.com/takashialpha/webpages
+
+busybox @busybox@, the other commands. GPL-2.0. Unmodified, configured by
+vm/busybox.config.
+  https://busybox.net/downloads/busybox-@busybox@.tar.bz2
+
+musl @musl@, the C library in it. MIT, in musl-COPYRIGHT.txt. Unmodified.
+  https://musl.libc.org/releases/musl-@musl@.tar.gz
 
 v86 @v86@, the emulator. BSD-2-Clause, in v86-LICENSE.txt. Unmodified.
   https://github.com/copy/v86

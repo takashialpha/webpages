@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::alt::Alt;
 use super::next_frame;
 use crate::console::{Console, Run};
+use crate::kept::{self, Kept};
 use crate::machine::{Line, Machine};
 use crate::program::{self, Kind, Opened};
 use crate::requests::{Facts, Reply, Request};
@@ -76,6 +77,11 @@ pub struct Session {
     /// As much of the next request as has arrived.
     asked: StoredValue<Vec<u8>>,
     facts: StoredValue<Facts>,
+    /// Whether the home directory was deleted from under the machine, which does
+    /// not know and would have it kept again.
+    forgotten: StoredValue<bool>,
+    /// Whether the visitor was told that nothing can be kept. Once is enough.
+    refused: StoredValue<bool>,
 
     alt: Alt,
     /// The scroller, and where this last put it. A scroll to anywhere else was
@@ -100,6 +106,8 @@ impl Session {
             printed: StoredValue::new(Vec::new()),
             asked: StoredValue::new(Vec::new()),
             facts: StoredValue::new(facts),
+            forgotten: StoredValue::new(false),
+            refused: StoredValue::new(false),
             alt,
             screen,
             put: StoredValue::new(0),
@@ -146,7 +154,7 @@ impl Session {
                     self.stage.set(stage);
                 }
             };
-            match Machine::start(&manifest, progress, move |line, byte| {
+            match Machine::start(&manifest, &kept::home(), progress, move |line, byte| {
                 self.heard(line, byte);
             })
             .await
@@ -352,8 +360,8 @@ impl Session {
         }
     }
 
-    /// The machine wants something. Two things are not questions: that it is
-    /// listening, and that the shell has ended.
+    /// The machine wants something. Three things are not questions: that it is
+    /// listening, what its home directory is now, and that the shell has ended.
     fn asked_for(self, line: &str) {
         match line.trim() {
             "ready" => {
@@ -363,11 +371,43 @@ impl Session {
             }
             "exit" => leave(),
             line => {
-                if let Some(request) = Request::read(line) {
+                if let Some(archive) = line.strip_prefix("keep") {
+                    self.keep(archive.trim());
+                } else if let Some(request) = Request::read(line) {
                     self.answer(request);
                 }
             }
         }
+    }
+
+    fn keep(self, archive: &str) {
+        if !self.forgotten.get_value() && !kept::keep_home(archive) && !self.refused.get_value() {
+            self.refused.set_value(true);
+            self.console.update_value(|console| {
+                console.write(
+                    b"\r\nno room in your browser for these files: they last only as long as this \
+                      visit\r\n",
+                );
+            });
+            self.repaint();
+        }
+    }
+
+    /// Deletes what the browser keeps. A machine whose files are gone starts
+    /// again, and there is nobody left to answer.
+    fn forget(self, request: Request, what: &'static [Kept]) {
+        let home = what.contains(&Kept::Home);
+        self.forgotten.update_value(|forgotten| *forgotten |= home);
+        leptos::task::spawn_local(async move {
+            for what in what {
+                kept::forget(*what).await;
+            }
+            if home {
+                let _ = window().location().reload();
+            } else {
+                self.reply(&request, 0, "");
+            }
+        });
     }
 
     fn answer(self, request: Request) {
@@ -375,6 +415,7 @@ impl Session {
         match self.facts.with_value(|facts| request.answer(facts, cols)) {
             Reply::Said(text) => self.reply(&request, 0, &text),
             Reply::Refused(problem) => self.reply(&request, 1, &problem),
+            Reply::Forget(what) => self.forget(request, what),
             Reply::Run(url, kind) => self.run(url, kind, move |status, text| {
                 self.reply(&request, status, text);
             }),

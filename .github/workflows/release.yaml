@@ -58,7 +58,10 @@ jobs:
             target/vm/kernel/built
             target/vm/kernel/usr/gen_init_cpio
             target/vm/kernel/arch/x86/boot/bzImage
-          key: vm-${{ hashFiles('vm/build.sh', 'vm/kernel.config') }}
+            target/vm/tools/built
+            target/vm/tools/busybox
+            target/vm/tools/COPYRIGHT
+          key: vm-${{ hashFiles('vm/build.sh', 'vm/kernel.config', 'vm/busybox.config') }}
           # Any earlier one will do: the script knows whether the kernel in it
           # is still the right one, and a new swagsh changes the script too.
           restore-keys: vm-
@@ -70,7 +73,7 @@ jobs:
           key: songs-${{ hashFiles('songs/build.sh') }}
 
       - name: Install what a kernel is built with
-        run: sudo apt-get update && sudo apt-get install -y bc bison flex
+        run: sudo apt-get update && sudo apt-get install -y bc bison flex gcc-multilib
 
       # Guests and machine first, because they land in `public/`, which is what
       # cargo-leptos copies into the site. One recipe is the whole build.

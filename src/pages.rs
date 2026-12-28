@@ -2,12 +2,13 @@
 //!
 //! All of them are rendered by the server and stay its markup. The terminal is
 //! a page like the others: [`Tty`] is the route, and what it shows is the
-//! `terminal` module, the one island.
+//! `terminal` module, an island. The other one is a button on [`Storage`].
 
 mod home;
 mod not_found;
 mod resume;
 mod status;
+mod storage;
 mod tty;
 
 use leptos::prelude::*;
@@ -17,6 +18,7 @@ pub use home::Home;
 pub use not_found::NotFound;
 pub use resume::Resume;
 pub use status::Status;
+pub use storage::Storage;
 pub use tty::{Audium, Tty};
 
 /// Asks for the text face early, on the pages set in it. Only the regular

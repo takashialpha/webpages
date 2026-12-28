@@ -30,7 +30,7 @@ pub fn Tty() -> impl IntoView {
             page="swagsh in the browser"
             description="Try swagsh, a Linux shell written in Rust, without installing it: the \
                          real shell on a real Linux, running in your browser, with a resume to \
-                         read, songs to listen to and tetris to play."
+                         read, songs to listen to and doom to play."
             path="/tty"
         />
         <Needs/>
@@ -39,8 +39,8 @@ pub fn Tty() -> impl IntoView {
             visit=Visit::Machine(MACHINE.read(&options.site_root))
             title="swagsh".to_owned()
             summary="A Linux shell I wrote in Rust, and this is the real one: a small Linux is \
-                     starting in your browser to run it. It is about 4 MB, and nothing you type \
-                     leaves this page."
+                     starting in your browser to run it. It is about 4 MB, and what you do on \
+                     it stays in your browser, where it is kept for the next time."
                 .to_owned()
             facts=Facts {
                 login: visitor::login(),

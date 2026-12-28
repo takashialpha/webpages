@@ -1,9 +1,10 @@
 [workspace]
 # The site, the programs it serves, and what those share. Globbed, so adding a
 # program is making its directory under `bin/` and nothing else.
-members = [".", "bin/*", "lib/*"]
+members = [".", "bin/*", "lib/*", "vm/commands"]
 # A guest is a `wasm32-wasip1` binary and will not link for the host, so a
-# plain `cargo build` must not try. Ask for one with `just guests`.
+# plain `cargo build` must not try. Ask for one with `just guests`. The machine's
+# own commands are for a 32-bit Linux, and `just vm` builds those.
 default-members = ["."]
 
 # What the programs in `bin/` are built from. `guest` is the screen, the
@@ -126,18 +127,20 @@ wasm-bindgen-futures = { version = "0", optional = true }
 # long the page has been open, `ReadableStream` is a download as it arrives,
 # `Selection` tells a ctrl-c copy from an interrupt, `VisualViewport` is the
 # screen a phone keyboard leaves. The files, the media and the `Idb` ones are
-# what audium plays and where it keeps it. See viewport.rs, clock.rs,
-# machine.rs, terminal.rs and jukebox.rs. Everything else, fetch and styles
+# what audium plays and where it keeps it, and the canvas is Doom's. See viewport.rs, clock.rs,
+# machine.rs, terminal.rs, jukebox.rs and doom.rs. Everything else, fetch and styles
 # included, leptos enables already, and asking twice is a second place to keep
 # in step.
 web-sys = { version = "0", features = [
   "Blob",
+  "CanvasRenderingContext2d",
   "ClipboardEvent",
   "DataTransfer",
   "File",
   "FileList",
   "FontFaceSet",
   "HtmlAudioElement",
+  "HtmlCanvasElement",
   "HtmlMediaElement",
   "IdbDatabase",
   "IdbFactory",
@@ -146,6 +149,7 @@ web-sys = { version = "0", features = [
   "IdbRequest",
   "IdbTransaction",
   "IdbTransactionMode",
+  "ImageData",
   "MediaError",
   "Performance",
   "ReadableStream",

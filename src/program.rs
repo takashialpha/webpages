@@ -31,6 +31,11 @@ pub trait Program {
     fn key(&mut self, _press: Press<'_>) -> bool {
         false
     }
+
+    /// A key let go, or with `None` all of them, because whoever was holding
+    /// them is no longer here. Only for a program that minds: a terminal has no
+    /// way to say it.
+    fn release(&mut self, _key: Option<&str>) {}
 }
 
 /// What sort of thing a program is, which is what the terminal does for it.
@@ -44,6 +49,9 @@ pub enum Kind {
     /// key. It goes on running in a tab nobody is looking at, because somebody
     /// may well be listening.
     App,
+    /// Draws pixels, on a canvas, and is told when a key is let go. Every key
+    /// is its own but ctrl-c, which is the way out.
+    Canvas,
 }
 
 impl Kind {
@@ -52,7 +60,7 @@ impl Kind {
     pub const fn text(self) -> Text {
         match self {
             Self::Picture => Text::Picture,
-            Self::App => Text::Shell,
+            Self::App | Self::Canvas => Text::Shell,
         }
     }
 }
@@ -61,6 +69,7 @@ impl Kind {
 /// is what asks the page for it: see `requests.rs`.
 const PROGRAMS: &[(&str, Kind)] = &[
     ("audium", Kind::App),
+    ("doom", Kind::Canvas),
     ("life", Kind::Picture),
     ("snake", Kind::Picture),
     ("stars", Kind::Picture),
@@ -117,6 +126,10 @@ pub async fn open_guest(url: &str, kind: Kind, songs: &str) -> Result<Opened, St
     let jukebox = match kind {
         Kind::App => Some(crate::jukebox::Jukebox::open(songs).await?),
         Kind::Picture => None,
+        Kind::Canvas => {
+            let doom = crate::doom::Doom::open(url).await?;
+            return Ok(Opened::Draws(Box::new(doom)));
+        }
     };
     let mut guest = crate::wasi::open(url, jukebox).await?;
     if guest.draws() {

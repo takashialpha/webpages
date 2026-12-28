@@ -15,7 +15,7 @@ commands=(
     "about   who I am"             "resume  the resume"
     "audium  my music player"      "games   something to play"
     "help    what swagsh can do"   "server  how this site is doing"
-    "exit    back to the front page"
+    "forget  reset your data"           "exit    back to the front page"
 )
 for i in "${!commands[@]}"; do
     printf "  $accent%s$off%-22s" "${commands[i]:0:6}" "${commands[i]:6}"

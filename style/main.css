@@ -326,6 +326,55 @@ body:has(.tty) {
   user-select: none;
 }
 
+/* A program that draws pixels. As large as fits at the shape a screen was in
+   1993, when a pixel was taller than it was wide, and never smoothed. */
+.alt.canvas {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  background: var(--bg);
+}
+
+.canvas canvas {
+  flex: 0 1 auto;
+  min-height: 0;
+  width: min(100%, calc((var(--screen-height, 100dvh) - 4em) * 4 / 3));
+  aspect-ratio: 4 / 3;
+  image-rendering: pixelated;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.canvas .controls {
+  margin: 0;
+  padding: 0 12px;
+  color: var(--dim);
+  text-align: center;
+  white-space: normal;
+}
+
+/* Said to whoever has the row of keys, and the other to whoever does not. */
+.controls.touch {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .controls {
+    display: none;
+  }
+
+  .controls.touch {
+    display: block;
+  }
+}
+
+/* Its rows, which it never writes on. */
+.canvas .row {
+  display: none;
+}
+
 /* A class per colour rather than an inline style, so a repaint changes the
    text of a run and never its attributes. */
 .f0 { color: var(--c0); }
@@ -886,6 +935,39 @@ a:focus-visible,
 .button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
+}
+
+.button:disabled {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--dim);
+  cursor: default;
+}
+
+/* What the browser keeps, one under the other, each with its button. */
+.kept {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.kept li {
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.kept h2 {
+  margin: 0;
+  color: var(--bright);
+  font-size: 1.125rem;
+}
+
+.kept p {
+  margin: 0.25rem 0 1rem;
 }
 
 .headline {

@@ -18,6 +18,10 @@ use web_sys::{
 };
 
 use super::News;
+use crate::kept::storage;
+
+/// What the name of everything here starts with.
+pub const NAMES: &str = "audium";
 
 const DATABASE: &str = "audium";
 const SONGS: &str = "songs";
@@ -87,6 +91,27 @@ async fn open_database() -> Option<IdbDatabase> {
     });
     request.set_onupgradeneeded(Some(upgrade.unchecked_ref()));
     answer(&request).await.ok()?.dyn_into().ok()
+}
+
+/// Deletes every song that was imported.
+#[expect(
+    clippy::future_not_send,
+    reason = "the browser is single threaded and nothing here crosses a thread"
+)]
+pub async fn forget_songs() {
+    // Emptied and not deleted, which would wait for every tab that has it open.
+    let emptied = open_database().await.and_then(|database| {
+        database
+            .transaction_with_str_and_mode(SONGS, IdbTransactionMode::Readwrite)
+            .ok()?
+            .object_store(SONGS)
+            .ok()?
+            .clear()
+            .ok()
+    });
+    if let Some(emptied) = emptied {
+        let _ = answer(&emptied).await;
+    }
 }
 
 impl Shelf {
@@ -207,10 +232,6 @@ impl Shelf {
 }
 
 // -- Documents ----------------------------------------------------------------
-
-fn storage() -> Option<web_sys::Storage> {
-    leptos::prelude::window().local_storage().ok()?
-}
 
 fn read(key: &str) -> Option<String> {
     storage()?.get_item(key).ok()?

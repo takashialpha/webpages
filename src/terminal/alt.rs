@@ -147,6 +147,15 @@ impl Alt {
         taken
     }
 
+    /// A key let go, for whatever is running; `None` is all of them.
+    pub fn release(self, key: Option<&str>) {
+        self.running.update_value(|program| {
+            if let Some(program) = program {
+                program.release(key);
+            }
+        });
+    }
+
     /// Asks for the next frame, unless the loop has been torn down.
     ///
     /// A frame refused is a program that never draws again, holding a screen

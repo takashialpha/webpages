@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/swagsh
 # What there is to set up before anybody logs in.
 mount -t proc proc /proc
 mount -t sysfs sys /sys
@@ -8,3 +8,14 @@ mount -t devpts pts /dev/pts
 mount -t tmpfs -o mode=1777 tmp /tmp
 ln -s /proc/self/fd /dev/fd
 hostname -F /etc/hostname
+# See vm/commands/src/page.rs.
+: >/tmp/waiting.lock
+: >/tmp/writing.lock
+# What somebody kept is unpacked by now. What they deleted would be back.
+if [ -f /etc/gone ]; then
+    while read -r path; do rm -rf "/home/guest/$path"; done </etc/gone
+fi
+# Only the home directory outlives a visit, so it is the only place there is to
+# write but /tmp.
+mount --bind /home/guest /home/guest
+mount -o remount,ro,bind /

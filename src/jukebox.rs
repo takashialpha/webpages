@@ -22,6 +22,7 @@ use wasm_bindgen_futures::JsFuture;
 
 use player::Player;
 use shelf::Shelf;
+pub use shelf::{NAMES, forget_songs};
 
 /// Something for audium to hear about.
 pub enum News {
