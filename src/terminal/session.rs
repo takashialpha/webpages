@@ -415,6 +415,16 @@ impl Session {
         match self.facts.with_value(|facts| request.answer(facts)) {
             Reply::Said(text) => self.reply(&request, 0, &text),
             Reply::Refused(problem) => self.reply(&request, 1, &problem),
+            Reply::Files(places) => {
+                let home = self.home.get_value();
+                leptos::task::spawn_local(async move {
+                    let files = match home {
+                        Some(home) => home.handed(places).await,
+                        None => String::new(),
+                    };
+                    self.reply(&request, 0, &files);
+                });
+            }
             Reply::Run(url, kind) => self.run(url, kind, move |status, text| {
                 self.reply(&request, status, text);
             }),

@@ -8,6 +8,8 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead as _, BufReader, BufWriter, Write as _};
 use std::process::{self, ExitCode};
 
+use crate::keep;
+
 const ASK: &str = "/dev/ttyS1";
 const ANSWERS: &str = "/dev/ttyS2";
 
@@ -40,9 +42,31 @@ pub fn tell(line: &str) -> io::Result<()> {
     say(|page| page.write_all(line.as_bytes()))
 }
 
-/// Asks for something and prints the answer, which comes with a status. A
-/// program takes the screen, and its answer comes once it is done with it.
+/// Runs one of the page's programs, which takes the screen, or asks it for
+/// something else to print. A program that has files has them in the home
+/// directory: the page is told of the latest first, and of what it did with them
+/// after.
 pub fn show(request: &str) -> io::Result<ExitCode> {
+    let places = home::places(request);
+    if !places.is_empty() {
+        keep::now()?;
+    }
+    let (status, text) = ask(request)?;
+    if !places.is_empty() {
+        let (_, files) = ask(&format!("files/{request}"))?;
+        keep::take(&files)?;
+    }
+    if status == 0 {
+        io::stdout().write_all(&text)?;
+        Ok(ExitCode::SUCCESS)
+    } else {
+        io::stderr().write_all(&text)?;
+        Ok(ExitCode::from(status))
+    }
+}
+
+/// Asks for something. The answer comes with a status.
+fn ask(request: &str) -> io::Result<(u8, Vec<u8>)> {
     let _waiting = hold(WAITING)?;
     let mut page = BufReader::new(File::open(ANSWERS)?);
     let id = process::id().to_string();
@@ -57,13 +81,8 @@ pub fn show(request: &str) -> io::Result<ExitCode> {
         page.read_until(END, &mut text)?;
         text.pop_if(|last| *last == END);
         match head.trim().split_once(' ') {
-            Some((whose, "0")) if whose == id => {
-                io::stdout().write_all(&text)?;
-                return Ok(ExitCode::SUCCESS);
-            }
             Some((whose, status)) if whose == id => {
-                io::stderr().write_all(&text)?;
-                return Ok(ExitCode::from(status.parse().unwrap_or(1)));
+                return Ok((status.parse().unwrap_or(1), text));
             }
             _ => {}
         }

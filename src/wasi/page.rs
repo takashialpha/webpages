@@ -72,10 +72,10 @@ pub fn build(host: &Rc<RefCell<Host>>, jukebox: &Rc<Jukebox>) -> js_sys::Object 
                      contents: u32,
                      contents_len: u32| {
         let host = host.borrow();
-        Jukebox::save(&host.text(name, len), &host.text(contents, contents_len));
+        jukebox.save(&host.text(name, len), &host.text(contents, contents_len));
     });
     import!("discard", |host, jukebox, name: u32, len: u32| {
-        Jukebox::discard(&host.borrow().text(name, len));
+        jukebox.discard(&host.borrow().text(name, len));
     });
     import!("pick", |host, jukebox| { jukebox.pick() });
     import!("keep", |host, jukebox, name: u32, len: u32| {

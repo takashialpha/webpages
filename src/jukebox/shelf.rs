@@ -1,9 +1,9 @@
 //! What audium keeps between visits: songs, and what it has written down.
 //!
-//! The songs are files, so they go in the browser's database, and the
-//! documents are a few lines of text, so they go in its local storage. A
-//! browser may refuse either, in a private window or when the disk is full.
-//! Then they last as long as the page does, and nothing else changes.
+//! The songs go in a database of their own, and what it has written down goes
+//! where it would on any Linux: in the home directory, which the machine in the
+//! tty has too. A browser may refuse either, in a private window or when the disk
+//! is full. Then they last as long as the page does, and nothing else changes.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -15,22 +15,14 @@ use web_sys::{File, IdbDatabase, IdbObjectStore, IdbTransactionMode};
 
 use super::News;
 use crate::database::{self, Drawer, answer};
-use crate::kept::storage;
-
-/// What the name of everything here starts with.
-pub const NAMES: &str = "audium";
+use crate::kept::{Home, document_path};
 
 const DATABASE: &str = "audium";
 const SONGS: &str = "songs";
 
-/// What the names of audium's documents start with in local storage, which is
-/// one drawer for the whole site.
-const DOCUMENTS: &str = "audium/";
-
 /// Which of the site's songs have been removed, one to a line. They would be
-/// back on the next visit otherwise. Outside [`DOCUMENTS`], since it is not
-/// audium's.
-const REMOVED: &str = "audium-removed";
+/// back on the next visit otherwise.
+pub const REMOVED: &str = ".local/share/audium/removed";
 
 /// A song that comes with the site.
 struct Offer {
@@ -47,7 +39,10 @@ pub enum Source {
 
 pub struct Shelf {
     database: Option<IdbDatabase>,
+    home: Home,
     offers: Vec<Offer>,
+    /// What is in [`REMOVED`].
+    removed: RefCell<String>,
     /// What was imported since the page was opened, wherever else it went.
     recent: RefCell<HashMap<String, File>>,
 }
@@ -91,9 +86,13 @@ impl Shelf {
                 })
             })
             .collect();
+        let home = Home::open().await;
+        let removed = home.files(&[REMOVED]).await.pop();
         Self {
             database: database::open(DATABASE, SONGS).await,
+            home,
             offers,
+            removed: RefCell::new(removed.map_or_else(String::new, |(_, names)| text(&names))),
             recent: RefCell::default(),
         }
     }
@@ -119,7 +118,7 @@ impl Shelf {
             names.extend(Array::from(&keys).iter().filter_map(|key| key.as_string()));
         }
 
-        let removed = read(REMOVED).unwrap_or_default();
+        let removed = self.removed.borrow();
         let offered: Vec<News> = self
             .offers
             .iter()
@@ -171,46 +170,45 @@ impl Shelf {
             let _ = store.delete(&JsValue::from_str(name));
         }
         if self.offers.iter().any(|offer| offer.name == name) {
-            let mut removed = read(REMOVED).unwrap_or_default();
+            let mut removed = self.removed.borrow_mut();
             removed.push_str(name);
             removed.push('\n');
-            write(REMOVED, &removed);
+            self.home.write(REMOVED, removed.as_bytes());
         }
     }
 }
 
 // -- Documents ----------------------------------------------------------------
 
-fn read(key: &str) -> Option<String> {
-    storage()?.get_item(key).ok()?
-}
+impl Shelf {
+    /// Everything audium has written down, or somebody has for it.
+    #[expect(
+        clippy::future_not_send,
+        reason = "the browser is single threaded and nothing here crosses a thread"
+    )]
+    pub async fn documents(&self) -> Vec<News> {
+        self.home
+            .files(home::places("audium"))
+            .await
+            .into_iter()
+            .filter_map(|(path, contents)| {
+                let name = path.rsplit('/').next()?;
+                // Where audium would look for it, and nowhere else.
+                (document_path(name) == path && path != REMOVED)
+                    .then(|| News::Document(name.to_owned(), text(&contents)))
+            })
+            .collect()
+    }
 
-fn write(key: &str, contents: &str) {
-    if let Some(storage) = storage() {
-        let _ = storage.set_item(key, contents);
+    pub fn save(&self, name: &str, contents: &str) {
+        self.home.write(&document_path(name), contents.as_bytes());
+    }
+
+    pub fn discard(&self, name: &str) {
+        self.home.remove(&document_path(name));
     }
 }
 
-/// Everything audium has written down.
-pub fn documents() -> Vec<News> {
-    let Some(storage) = storage() else {
-        return Vec::new();
-    };
-    (0..storage.length().unwrap_or(0))
-        .filter_map(|index| {
-            let key = storage.key(index).ok()??;
-            let name = key.strip_prefix(DOCUMENTS)?.to_owned();
-            Some(News::Document(name, storage.get_item(&key).ok()??))
-        })
-        .collect()
-}
-
-pub fn save(name: &str, contents: &str) {
-    write(&format!("{DOCUMENTS}{name}"), contents);
-}
-
-pub fn discard(name: &str) {
-    if let Some(storage) = storage() {
-        let _ = storage.remove_item(&format!("{DOCUMENTS}{name}"));
-    }
+fn text(contents: &[u8]) -> String {
+    String::from_utf8_lossy(contents).into_owned()
 }

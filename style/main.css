@@ -1061,6 +1061,7 @@ a:focus-visible,
    section kept whole where a page allows it. */
 @media print {
   @page {
+    size: A4;
     margin: 16mm 18mm;
   }
 
@@ -1068,9 +1069,7 @@ a:focus-visible,
   :root {
     /* Dark would have the margins painted the dark canvas colour. */
     color-scheme: light;
-    /* One page on Letter too, which is 50pt shorter than A4. So nothing here
-       grows with the browser's own text size, and what is below leaves room
-       for Safari, which makes it all taller than the others do. */
+    /* One page, so nothing here grows with the browser's own text size. */
     font-size: 12pt;
     /* iOS enlarges text it lays out wider than its screen, as paper is. */
     -webkit-text-size-adjust: 100%;

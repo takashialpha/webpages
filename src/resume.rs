@@ -1,8 +1,8 @@
 //! The resume's words. The `/resume` page lays them out, and the front page takes
 //! what it says of each project from here, so it is described once.
 //!
-//! The PDF is the visitor's browser printing the page, with the print styles in
-//! main.css. Nothing here makes one: a request costs what any page does.
+//! The PDF is the page, printed with the print styles in main.css. `just pdf`
+//! makes it, and is to be run again when any of this changes.
 
 /// A place to find someone or something, shown as `label` and pointing at
 /// `href`.

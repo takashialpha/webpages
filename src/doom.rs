@@ -19,13 +19,13 @@ use wasm_bindgen::{Clamped, JsCast};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, ImageData};
 
-use crate::kept::storage;
+use crate::kept::Home;
 use crate::keys::Press;
 use crate::program::{Program, Step};
 use crate::screen::Screen;
 
 /// What the saved games are called in the browser's storage, before a number.
-pub const SAVES: &str = "doom/";
+const SAVES: &str = ".local/share/doom/doomsav";
 
 /// Longer than this between frames and nobody was looking, in milliseconds. The
 /// game's clock leaves it out, or it would play the time it missed all at once.
@@ -78,6 +78,8 @@ struct Shared {
     /// How much of the time since the page was opened the game was not there
     /// for.
     away: f64,
+    /// The saved games, by number.
+    saves: BTreeMap<i32, Vec<u8>>,
     /// The last thing it complained of.
     complaint: Option<String>,
 }
@@ -135,11 +137,24 @@ impl Doom {
             .await
             .map_err(failed)?;
 
+        let home = Home::open().await;
         let shared = Handle::default();
+        shared.borrow_mut().saves = home
+            .files(home::places("doom"))
+            .await
+            .into_iter()
+            .filter_map(|(path, game)| {
+                let id = path.strip_prefix(SAVES)?.strip_suffix(".dsg")?;
+                Some((id.parse().ok()?, game))
+            })
+            .collect();
         let code = Uint8Array::new(&bytes).to_vec();
         let exports = async {
-            let made =
-                JsFuture::from(WebAssembly::instantiate_buffer(&code, &imports(&shared))).await?;
+            let made = JsFuture::from(WebAssembly::instantiate_buffer(
+                &code,
+                &imports(&shared, home),
+            ))
+            .await?;
             let exports = get(&get(&made, "instance")?, "exports")?;
             shared.borrow_mut().memory = Some(get(&exports, "memory")?.dyn_into()?);
             Ok::<_, JsValue>(exports)
@@ -321,17 +336,8 @@ fn get(object: &JsValue, name: &str) -> Result<JsValue, JsValue> {
     Reflect::get(object, &name.into())
 }
 
-/// A saved game, as the bytes it was. Kept a byte to a character, because the
-/// browser's storage is for text.
-fn saved(id: i32) -> Option<Vec<u8>> {
-    let text = storage()?.get_item(&format!("{SAVES}{id}")).ok()??;
-    text.chars()
-        .map(|letter| u8::try_from(u32::from(letter)).ok())
-        .collect()
-}
-
 /// The ten things it asks for.
-fn imports(shared: &Handle) -> Object {
+fn imports(shared: &Handle, home: Home) -> Object {
     let imports = Object::new();
     let module = |name: &str, functions: Vec<(&str, JsValue)>| {
         let module = Object::new();
@@ -427,6 +433,7 @@ fn imports(shared: &Handle) -> Object {
         ],
     );
 
+    let measured = Rc::clone(shared);
     let loaded = Rc::clone(shared);
     let kept = Rc::clone(shared);
     module(
@@ -434,18 +441,23 @@ fn imports(shared: &Handle) -> Object {
         vec![
             (
                 "sizeOfSaveGame",
-                Closure::<dyn FnMut(i32) -> u32>::new(|id: i32| {
-                    saved(id).map_or(0, |game| u32::try_from(game.len()).unwrap_or(0))
+                Closure::<dyn FnMut(i32) -> u32>::new(move |id: i32| {
+                    let shared = measured.borrow();
+                    let game = shared.saves.get(&id);
+                    game.map_or(0, |game| u32::try_from(game.len()).unwrap_or(0))
                 })
                 .into_js_value(),
             ),
             (
                 "readSaveGame",
                 Closure::<dyn FnMut(i32, u32) -> u32>::new(move |id: i32, at: u32| {
-                    let game = saved(id).unwrap_or_default();
+                    let shared = loaded.borrow();
+                    let Some(game) = shared.saves.get(&id) else {
+                        return 0;
+                    };
                     let length = u32::try_from(game.len()).unwrap_or(0);
-                    loaded.borrow().view(at, length).map_or(0, |room| {
-                        room.copy_from(&game);
+                    shared.view(at, length).map_or(0, |room| {
+                        room.copy_from(game);
                         length
                     })
                 })
@@ -455,14 +467,13 @@ fn imports(shared: &Handle) -> Object {
                 "writeSaveGame",
                 Closure::<dyn FnMut(i32, u32, u32) -> u32>::new(
                     move |id: i32, at: u32, length: u32| {
-                        let game = kept.borrow().view(at, length).map(|game| game.to_vec());
-                        let text: String = game.into_iter().flatten().map(char::from).collect();
-                        // Nothing kept is what it is told when there is no room.
-                        storage()
-                            .and_then(|storage| {
-                                storage.set_item(&format!("{SAVES}{id}"), &text).ok()
-                            })
-                            .map_or(0, |()| length)
+                        let mut shared = kept.borrow_mut();
+                        let Some(game) = shared.view(at, length).map(|game| game.to_vec()) else {
+                            return 0;
+                        };
+                        home.write(&format!("{SAVES}{id}.dsg"), &game);
+                        shared.saves.insert(id, game);
+                        length
                     },
                 )
                 .into_js_value(),

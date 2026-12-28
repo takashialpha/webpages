@@ -16,7 +16,18 @@ busybox @busybox@, the other commands. GPL-2.0. Unmodified, configured by
 vm/busybox.config.
   https://busybox.net/downloads/busybox-@busybox@.tar.bz2
 
-musl @musl@, the C library in it. MIT, in musl-COPYRIGHT.txt. Unmodified.
+nano @nano@, the editor, GPL-3.0-or-later, and htop @htop@, GPL-2.0-or-later.
+Unmodified.
+  https://ftp.gnu.org/gnu/nano/nano-@nano@.tar.xz
+  https://github.com/htop-dev/htop/releases/download/@htop@/htop-@htop@.tar.xz
+
+ncurses @ncurses@, which is in those two, jq @jq@, with the Oniguruma that comes with
+it, and Lua @lua@. MIT and BSD-2-Clause, in programs-COPYING.txt. Unmodified.
+  https://invisible-mirror.net/archives/ncurses/ncurses-@ncurses@.tar.gz
+  https://github.com/jqlang/jq/releases/download/jq-@jq@/jq-@jq@.tar.gz
+  https://www.lua.org/ftp/lua-@lua@.tar.gz
+
+musl @musl@, the C library in all of them. MIT, in musl-COPYRIGHT.txt. Unmodified.
   https://musl.libc.org/releases/musl-@musl@.tar.gz
 
 v86 @v86@, the emulator. BSD-2-Clause, in v86-LICENSE.txt. Unmodified.

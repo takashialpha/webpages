@@ -22,7 +22,7 @@ use wasm_bindgen_futures::JsFuture;
 
 use player::Player;
 use shelf::Shelf;
-pub use shelf::{NAMES, forget_songs};
+pub use shelf::{REMOVED, forget_songs};
 
 /// Something for audium to hear about.
 pub enum News {
@@ -89,7 +89,7 @@ impl Jukebox {
     )]
     pub async fn open(manifest: &str) -> Result<Rc<Self>, String> {
         let shelf = Rc::new(Shelf::open(manifest).await);
-        let mut news: VecDeque<News> = shelf::documents().into();
+        let mut news: VecDeque<News> = shelf.documents().await.into();
         news.extend(shelf.songs().await);
         let news = Rc::new(RefCell::new(news));
         Ok(Rc::new(Self {
@@ -132,12 +132,12 @@ impl Jukebox {
         self.shelf.remove(name);
     }
 
-    pub fn save(name: &str, contents: &str) {
-        shelf::save(name, contents);
+    pub fn save(&self, name: &str, contents: &str) {
+        self.shelf.save(name, contents);
     }
 
-    pub fn discard(name: &str) {
-        shelf::discard(name);
+    pub fn discard(&self, name: &str) {
+        self.shelf.discard(name);
     }
 
     /// Asks the visitor for songs. The dialog is the browser's, and it only

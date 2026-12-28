@@ -29,13 +29,16 @@ pub fn Resume() -> impl IntoView {
                 <a class="home" href="/">
                     "takashialpha.com"
                 </a>
-                // The browser's print dialog, where "save as PDF" is one of the
-                // printers. The print styles in main.css lay the page out for
-                // paper. An attribute rather than an island, which would bring
-                // the whole wasm bundle here for one call.
-                <button class="button" type="button" onclick="window.print()">
+                // This page, printed by `just pdf`, because every browser
+                // prints one its own way. Another address with every build, or
+                // the last one would be kept for a month.
+                <a
+                    class="button"
+                    href=format!("/resume.pdf?v={}", crate::short_build())
+                    download="takashialpha-resume.pdf"
+                >
                     "download pdf"
-                </button>
+                </a>
             </nav>
 
             <header>

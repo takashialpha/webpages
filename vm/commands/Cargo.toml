@@ -20,6 +20,7 @@ workspace = true
 base64 = "0"
 # `wrap_help` breaks what `--help` says between words, for a phone.
 clap = { version = "4", features = ["derive", "wrap_help"] }
+home.workspace = true
 # No stream: one thread, which has nothing to do but wait.
 inotify = { version = "0", default-features = false }
 

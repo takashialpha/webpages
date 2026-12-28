@@ -1,0 +1,15 @@
+[package]
+name = "home"
+version = "0.0.0"
+description = "The home directory in the tty, as the machine and the page hand it to each other."
+keywords = ["cpio", "archive"]
+categories = ["encoding"]
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+readme.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true

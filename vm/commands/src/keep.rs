@@ -18,7 +18,7 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD;
@@ -45,6 +45,13 @@ const LEAVING: &str = "/tmp/leaving";
 
 /// How long to wait for whatever is writing to be done.
 const SETTLE: Duration = Duration::from_millis(200);
+
+/// Written to by whoever cannot wait for the page to have the latest, and emptied
+/// when it does. `/etc/rc` makes it.
+const NOW: &str = "/tmp/keep-now";
+
+/// How long that may take.
+const PATIENCE: Duration = Duration::from_secs(20);
 
 /// Everything in a directory that is not a socket or the like, by its path from
 /// there. What disappears while this looks was not there.
@@ -78,30 +85,6 @@ fn contents(path: &Path, about: &Metadata) -> Option<Vec<u8>> {
     } else {
         fs::read(path).ok()
     }
-}
-
-/// An archive of one file, in the format the kernel reads: a header of thirteen
-/// numbers, the name and the contents, each filled up to a multiple of
-/// four bytes.
-fn pack(name: &OsStr, mode: u32, owner: (u32, u32), contents: &[u8]) -> Vec<u8> {
-    let mut archive = Vec::with_capacity(contents.len() + name.len() + 128);
-    let fill = |archive: &mut Vec<u8>| archive.resize(archive.len().next_multiple_of(4), 0);
-    let (uid, gid) = owner;
-    let (size, length) = (contents.len(), name.len() + 1);
-    archive.extend_from_slice(
-        format!(
-            "070701{0:08x}{mode:08x}{uid:08x}{gid:08x}{1:08x}{0:08x}{size:08x}\
-             {0:08x}{0:08x}{0:08x}{0:08x}{length:08x}{0:08x}",
-            0, 1
-        )
-        .as_bytes(),
-    );
-    archive.extend_from_slice(name.as_bytes());
-    archive.push(0);
-    fill(&mut archive);
-    archive.extend_from_slice(contents);
-    fill(&mut archive);
-    archive
 }
 
 /// Has the page keep an archive under a path from the root, or nothing there any
@@ -183,7 +166,7 @@ impl Told {
                 Vec::new()
             } else {
                 let owner = (about.uid(), about.gid());
-                pack(place.as_os_str(), about.mode(), owner, &inside)
+                home::pack(place.as_os_str().as_bytes(), about.mode(), owner, &inside)
             };
             drop(inside);
             send(place.as_os_str(), &archive)?;
@@ -199,13 +182,41 @@ impl Told {
             let archive = if gone.is_empty() {
                 Vec::new()
             } else {
-                pack(OsStr::new(GONE), 0o100_644, (0, 0), &gone)
+                home::pack(GONE.as_bytes(), 0o100_644, (0, 0), &gone)
             };
             send(OsStr::new(GONE), &archive)?;
         }
         *self = Self { files, gone };
         Ok(true)
     }
+}
+
+/// Waits until the page has everything as it is.
+pub fn now() -> io::Result<()> {
+    fs::write(NOW, "now")?;
+    let asked = Instant::now();
+    while fs::metadata(NOW)?.len() > 0 && asked.elapsed() < PATIENCE {
+        sleep(Duration::from_millis(5));
+    }
+    Ok(())
+}
+
+/// Writes the files the page hands over, where they are not the same already.
+pub fn take(files: &[u8]) -> io::Result<()> {
+    let files = BASE64_STANDARD
+        .decode(files.trim_ascii())
+        .map_err(io::Error::other)?;
+    for file in home::unpack(&files) {
+        let path = Path::new("/").join(OsStr::from_bytes(file.path));
+        if file.mode & 0o170_000 == 0o040_000 {
+            fs::create_dir_all(path)?;
+        } else if file.mode & 0o170_000 == 0o100_000
+            && fs::read(&path).ok().as_deref() != Some(file.contents)
+        {
+            fs::write(path, file.contents)?;
+        }
+    }
+    Ok(())
 }
 
 /// Tells the page whenever something changes, for as long as the machine runs,
@@ -220,7 +231,9 @@ pub fn watch() -> io::Result<()> {
     }
 
     let mut inotify = Inotify::init()?;
-    inotify.watches().add(LEAVING, WatchMask::CLOSE_WRITE)?;
+    for asked in [LEAVING, NOW] {
+        inotify.watches().add(asked, WatchMask::CLOSE_WRITE)?;
+    }
     let mut buffer = [0; 4096];
     let mut full = false;
     loop {
@@ -243,7 +256,11 @@ pub fn watch() -> io::Result<()> {
 
         // Before looking too, so that everything the shell left is told.
         let leaving = fs::metadata(LEAVING)?.len() > 0;
+        let hurried = fs::metadata(NOW)?.len() > 0;
         let fits = told.update()?;
+        if hurried {
+            fs::write(NOW, "")?;
+        }
         if !fits && !full {
             say("~ is over 16 MB: until it is not, changes here last only as long as this visit")?;
         }

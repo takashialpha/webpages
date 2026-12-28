@@ -95,6 +95,11 @@ og:
         --force-device-scale-factor=1 --window-size=1200,630 \
         --screenshot=public/og.png design/og.html
 
+# print the resume into public/resume.pdf from a running `just serve`, needs chromium
+pdf address="http://[::1]:3000":
+    chromium --headless --no-pdf-header-footer --virtual-time-budget=5000 \
+        --print-to-pdf=public/resume.pdf "{{ address }}/resume"
+
 # move swagsh and audium to their latest releases on crates.io
 bump:
     #!/bin/sh

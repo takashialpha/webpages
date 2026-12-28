@@ -41,6 +41,8 @@ pub enum Reply {
     Said(String),
     /// A program to run first. The answer comes when it is done.
     Run(String, Kind),
+    /// The files in these directories, which a program may have changed.
+    Files(&'static [&'static str]),
     Refused(String),
 }
 
@@ -72,6 +74,9 @@ impl Request {
     pub fn answer(&self, facts: &Facts) -> Reply {
         match self.name.as_str() {
             "login" => Reply::Said(facts.login.clone().unwrap_or_default()),
+            name if let Some(program) = name.strip_prefix("files/") => {
+                Reply::Files(home::places(program))
+            }
             name => match facts.program(name) {
                 Ok((url, kind)) => Reply::Run(url, kind),
                 Err(problem) => Reply::Refused(problem),

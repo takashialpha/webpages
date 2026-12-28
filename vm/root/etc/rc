@@ -18,6 +18,8 @@ ip route add default via 192.168.86.1
 : >/tmp/writing.lock
 # And vm/commands/src/keep.rs.
 : >/tmp/leaving
+: >/tmp/keep-now
+chmod 666 /tmp/keep-now
 # What somebody kept is unpacked by now. What they deleted would be back.
 if [ -f /etc/gone ]; then
     while read -r path; do rm -rf "/home/guest/$path"; done </etc/gone
