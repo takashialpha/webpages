@@ -27,7 +27,7 @@ const A_MONTH: &str = "public, max-age=2592000";
 const NOT_AT_ALL: &str = "no-cache";
 
 /// Puts the header on every answer that has not got one. A page with something
-/// of its own to say, like `/tty` and the address on it, has said it already.
+/// of its own to say, like `/swagsh` and the address on it, has said it already.
 pub async fn cache_control(request: Request, next: Next) -> Response {
     let policy = policy(request.uri().path());
     let mut response = next.run(request).await;

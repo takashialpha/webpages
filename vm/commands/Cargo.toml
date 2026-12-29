@@ -23,7 +23,3 @@ clap = { version = "4", features = ["derive", "wrap_help"] }
 home.workspace = true
 # No stream: one thread, which has nothing to do but wait.
 inotify = { version = "0", default-features = false }
-
-# Finds audium, for its command line. See build.rs.
-[build-dependencies]
-serde_json = "1"

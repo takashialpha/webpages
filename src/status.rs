@@ -22,6 +22,6 @@ pub enum Check {
 pub const SERVICES: &[Service] = &[Service {
     name: "webpages",
     address: "takashialpha.com",
-    summary: "this site: the pages, the tty and the resume",
+    summary: "this site: the pages, swagsh and audium in the browser, and the resume",
     check: Check::Itself,
 }];

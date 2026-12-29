@@ -5,7 +5,7 @@ use leptos_meta::{HashedStylesheet, Link, MetaTags, provide_meta_context};
 use leptos_router::components::{Route, Router, Routes};
 use leptos_router::path;
 
-use crate::pages::{Audium, Home, NotFound, Resume, Status, Storage, Tty};
+use crate::pages::{Audium, Home, NotFound, Resume, Status, Storage, Swagsh};
 
 #[must_use]
 pub fn shell(options: LeptosOptions) -> impl IntoView {
@@ -28,7 +28,7 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 <AutoReload options=options.clone()/>
                 // Looks the hashed stylesheet name up in `hash.txt`, so the
                 // href cannot be written out. The wasm bundle is not here: only
-                // a terminal needs it, so only those pages ask for it. See pages/tty.rs.
+                // a terminal needs it, so only those pages ask for it. See pages.rs.
                 <HashedStylesheet options id="leptos"/>
                 <MetaTags/>
             </head>
@@ -58,7 +58,7 @@ pub fn App() -> impl IntoView {
         <Router>
             <Routes fallback=NotFound>
                 <Route path=path!("/") view=Home/>
-                <Route path=path!("/tty") view=Tty/>
+                <Route path=path!("/swagsh") view=Swagsh/>
                 <Route path=path!("/audium") view=Audium/>
                 <Route path=path!("/resume") view=Resume/>
                 <Route path=path!("/status") view=Status/>

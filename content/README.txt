@@ -32,7 +32,6 @@ note on what it does. After changing one, type: exec swagsh
 ON THIS MACHINE
 
   lua                   a language, if you want to write something
-  audium                my music player, with a few songs in it
   doom                  the first episode; ctrl-c leaves
   tetris  snake         two more games; q leaves
   life  stars           two things to look at; q leaves
@@ -43,16 +42,8 @@ ON THIS MACHINE
 YOUR FILES
 
 What you keep in your home directory, up to 16 MB, is here the next
-time.
-
-audium's and doom's files are there too, where any Linux has them:
-
-  ~/.config/audium      audium's settings, once you change one
-  ~/.local/share        its playlists, and doom's saved games
-
-The songs you add to audium are not in home; they're separate, since
-they can be too large to load with Linux. Reset it all at:
-https://takashialpha.com/storage
+time. Doom's saved games are there too, in ~/.local/share/doom.
+Reset it all at: https://takashialpha.com/storage
 
 
 THE NETWORK

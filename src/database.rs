@@ -1,5 +1,5 @@
-//! The browser's own database, where everything that is kept is. Each
-//! has one drawer in it, by the name the database has.
+//! The browser's own databases, where everything that is kept is. Each has one
+//! drawer in it.
 //!
 //! A browser may refuse one, in a private window or when the disk is full.
 

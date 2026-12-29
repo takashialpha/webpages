@@ -2,8 +2,8 @@
 //! them deleted.
 //!
 //! A page and not a command in the tty, because it has to work without one:
-//! audium has a page of its own, and a file that is kept can be one that stops
-//! the shell from starting.
+//! audium has a page of its own and no shell, and a file that is kept can be one
+//! that stops the shell from starting.
 
 use leptos::config::LeptosOptions;
 use leptos::prelude::*;
@@ -15,11 +15,15 @@ use crate::seo::Seo;
 const KEPT: &[(Kept, &str, &str)] = &[
     (
         Kept::Home,
-        "home directory",
-        "the files on swagsh's machine: yours, its settings and its history, and with them \
-         audium's playlists, edits and settings, and doom's saved games",
+        "swagsh",
+        "the files in the home directory of its machine: yours, its settings and its history, \
+         and doom's saved games",
     ),
-    (Kept::Songs, "songs", "the ones you added to audium"),
+    (
+        Kept::Audium,
+        "audium",
+        "the songs you added, your playlists and edits, and its settings",
+    ),
 ];
 
 #[component]

@@ -1,11 +1,10 @@
 //! What the visitor's browser keeps for the site from one visit to the next, and
 //! how to have it forgotten.
 //!
-//! All of it stays there, and all of it is one home directory: the one on
-//! swagsh's machine. `vm/commands/src/keep.rs` tells this what changes in it, and
-//! audium and Doom, which run in the page, have their files in it too, machine
-//! or not. Only audium's songs are elsewhere, in `jukebox/shelf.rs`, since a few
-//! of them are more than the machine has memory.
+//! All of it stays there. The home directory on swagsh's machine is kept here:
+//! `vm/commands/src/keep.rs` tells this what changes in it, and Doom, which runs
+//! in the page, has its files in it too. What audium keeps is apart from it, in
+//! `jukebox/shelf.rs`, and only the forgetting is here.
 
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -14,12 +13,12 @@ use serde::{Deserialize, Serialize};
 pub enum Kept {
     /// The home directory on swagsh's machine.
     Home,
-    /// The songs that were added to audium.
-    Songs,
+    /// The songs that were added to audium, and what it has written down.
+    Audium,
 }
 
 #[cfg(feature = "hydrate")]
-pub use browser::{Home, document_path, forget};
+pub use browser::{Home, forget};
 
 #[cfg(feature = "hydrate")]
 mod browser {
@@ -70,17 +69,6 @@ mod browser {
             path.strip_prefix(place)
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
         })
-    }
-
-    /// Where audium has one of its documents.
-    #[must_use]
-    pub fn document_path(name: &str) -> String {
-        let directory = match name {
-            "settings.json" => ".config",
-            "state.json" => ".local/state",
-            _ => ".local/share",
-        };
-        format!("{directory}/audium/{name}")
     }
 
     #[expect(
@@ -150,14 +138,6 @@ mod browser {
             }
         }
 
-        pub fn remove(&self, path: &str) {
-            if let Some(drawer) = self.drawer(IdbTransactionMode::Readwrite) {
-                let _ = drawer
-                    .store
-                    .delete(&format!("{}/{path}", home::HOME).into());
-            }
-        }
-
         /// All of it, for Linux to unpack. Nothing on a first visit, or in a
         /// browser that keeps none.
         pub async fn archive(&self) -> Vec<u8> {
@@ -219,10 +199,7 @@ mod browser {
     pub async fn forget(what: Kept) {
         match what {
             Kept::Home => Home::open().await.empty().await,
-            Kept::Songs => {
-                Home::open().await.remove(jukebox::REMOVED);
-                jukebox::forget_songs().await;
-            }
+            Kept::Audium => jukebox::forget().await,
         }
     }
 }

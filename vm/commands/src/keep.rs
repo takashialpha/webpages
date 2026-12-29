@@ -206,8 +206,8 @@ pub fn now() -> io::Result<()> {
     Ok(())
 }
 
-/// Does here what a program did to its files in the page, from what the page had
-/// before it ran and after. Only that: a file it left alone may be newer here,
+/// Writes here what a program wrote in the page, from what the page had before it
+/// ran and after. Only that: a file it left alone may be newer here,
 /// when there was too much for the page to be told.
 pub fn take(before: &[u8], after: &[u8]) -> io::Result<()> {
     let decode = |files: &[u8]| {
@@ -233,14 +233,6 @@ pub fn take(before: &[u8], after: &[u8]) -> io::Result<()> {
             (DIRECTORY, _) => fs::create_dir_all(here(path))?,
             (FILE, contents) => fs::write(here(path), contents)?,
             _ => {}
-        }
-    }
-    // Nothing at all is what a browser that could not read them says too.
-    if !after.is_empty() {
-        for (path, (kind, _)) in &before {
-            if *kind == FILE && !after.contains_key(path) {
-                let _ = fs::remove_file(here(path));
-            }
         }
     }
     Ok(())

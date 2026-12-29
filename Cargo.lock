@@ -521,7 +521,6 @@ dependencies = [
  "clap",
  "home",
  "inotify",
- "serde_json",
 ]
 
 [[package]]

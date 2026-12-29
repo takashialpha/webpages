@@ -1,5 +1,5 @@
 The files here are a small Linux machine that runs in the browser, for
-https://takashialpha.com/tty. It is put together by vm/build.sh in
+https://takashialpha.com/swagsh. It is put together by vm/build.sh in
 https://github.com/takashialpha/webpages, out of these:
 
 swagsh @swagsh@, the shell. GPL-3.0-or-later.

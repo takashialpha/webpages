@@ -1,7 +1,7 @@
 //! What the machine asks of the page.
 //!
 //! The terminal is a computer of its own, and some of what is worth having on
-//! it is the site's: audium, Doom, the programs in `bin/`. So the machine has a
+//! it is the site's: Doom, the games in `bin/`. So the machine has a
 //! command for each, `vm/commands`, that sends its name down a serial line, and
 //! this is what answers.
 //!
@@ -24,7 +24,7 @@ pub struct Facts {
     pub login: Option<String>,
     /// The programs' manifest. See `manifest.rs`.
     pub programs: String,
-    /// The songs' manifest, which is for audium.
+    /// The songs' manifest, for audium's own page and empty on the machine's.
     pub songs: String,
 }
 
@@ -78,6 +78,10 @@ impl Request {
                 Reply::Files(home::places(program))
             }
             name => match facts.program(name) {
+                // audium, which is not on the machine. It has a page of its own.
+                Ok((_, Kind::App)) => {
+                    Reply::Refused(format!("{name}: it does not run on this machine"))
+                }
                 Ok((url, kind)) => Reply::Run(url, kind),
                 Err(problem) => Reply::Refused(problem),
             },

@@ -1,5 +1,5 @@
 audium.*.wasm is audium, a music player for the terminal, built to run in the
-browser for https://takashialpha.com/audium and https://takashialpha.com/tty.
+browser for https://takashialpha.com/audium.
 
 audium @audium@. GPL-3.0-or-later.
   https://github.com/takashialpha/audium/tree/v@audium@

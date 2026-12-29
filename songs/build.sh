@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fetches the songs audium has to start with in the tty. `just songs` runs this,
+# Fetches the songs audium has to start with. `just songs` runs this,
 # and the page plays what it leaves in public/songs/.
 #
 # Every one is in the public domain, which is what makes it all right to hand
@@ -38,7 +38,7 @@ song() {
 }
 
 cat > "$out/NOTICE.txt" <<'EOF'
-The songs here come with audium at https://takashialpha.com/tty. Whoever made
+The songs here come with audium at https://takashialpha.com/audium. Whoever made
 them gave them to the public domain, under CC0 1.0:
 https://creativecommons.org/publicdomain/zero/1.0/
 

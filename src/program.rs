@@ -65,8 +65,9 @@ impl Kind {
     }
 }
 
-/// The programs there are. The machine has a command for each, and running one
-/// is what asks the page for it: see `requests.rs`.
+/// The programs there are. audium has a page of its own. The machine has a
+/// command for each of the others, and running one is what asks the page for it:
+/// see `requests.rs`.
 const PROGRAMS: &[(&str, Kind)] = &[
     ("audium", Kind::App),
     ("doom", Kind::Canvas),

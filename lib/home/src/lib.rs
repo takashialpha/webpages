@@ -30,11 +30,6 @@ pub struct File<'a> {
 #[must_use]
 pub fn places(program: &str) -> &'static [&'static str] {
     match program {
-        "audium" => &[
-            ".config/audium",
-            ".local/share/audium",
-            ".local/state/audium",
-        ],
         "doom" => &[".local/share/doom"],
         _ => &[],
     }

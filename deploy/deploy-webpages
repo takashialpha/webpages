@@ -71,7 +71,7 @@ guests=("$TMP"/site/bin/*.wasm)
 [ ${#guests[@]} -gt 0 ] || { echo "archive has no programs in site/bin" >&2; exit 1; }
 [ -s "$TMP/site/bin/hash.txt" ] || { echo "archive has no site/bin/hash.txt" >&2; exit 1; }
 
-# So is the machine the tty runs.
+# So is the machine swagsh runs on.
 [ -s "$TMP/site/vm/hash.txt" ] || { echo "archive has no site/vm/hash.txt" >&2; exit 1; }
 
 # And the songs audium has to start with.
@@ -97,9 +97,9 @@ mv "$ROOT/next" "$ROOT/current"
 # release actually point at, and check each one resolves.
 healthy() {
     local html urls url kind name hash program
-    # The front page for the stylesheet, and the tty for the wasm bundle, which
-    # is the only page that asks for it.
-    html=$(curl -fsS --retry 10 --retry-delay 1 --retry-connrefused "$ORIGIN/" "$ORIGIN/tty") \
+    # The front page for the stylesheet, and swagsh's for the wasm bundle, which
+    # only the pages with a terminal ask for.
+    html=$(curl -fsS --retry 10 --retry-delay 1 --retry-connrefused "$ORIGIN/" "$ORIGIN/swagsh") \
         || return 1
 
     urls=$(grep -oE '/pkg/[A-Za-z0-9_.-]+\.(css|js|wasm)' <<<"$html" | sort -u)
@@ -127,7 +127,7 @@ healthy() {
     done < "$ROOT/current/site/bin/hash.txt"
 
     # And the parts of the machine, by the same reasoning: without one of them
-    # the tty never gets past its loading screen.
+    # swagsh never gets past its loading screen.
     while read -r name program _; do
         [ -n "$name" ] || continue
         curl -fsS -o /dev/null "$ORIGIN/vm/$program" \

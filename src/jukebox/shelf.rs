@@ -1,9 +1,8 @@
 //! What audium keeps between visits: songs, and what it has written down.
 //!
-//! The songs go in a database of their own, and what it has written down goes
-//! where it would on any Linux: in the home directory, which the machine in the
-//! tty has too. A browser may refuse either, in a private window or when the disk
-//! is full. Then they last as long as the page does, and nothing else changes.
+//! Each goes in a database of its own. A browser may refuse one, in a private
+//! window or when the disk is full. Then they last as long as the page does, and
+//! nothing else changes.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -15,14 +14,19 @@ use web_sys::{File, IdbDatabase, IdbObjectStore, IdbTransactionMode};
 
 use super::News;
 use crate::database::{self, Drawer, answer};
-use crate::kept::{Home, document_path};
 
+/// Where the songs are: a database, and the drawer in it.
 const DATABASE: &str = "audium";
 const SONGS: &str = "songs";
 
+/// And what it has written down, text by the name of the document.
+const DESK: &str = "audium-documents";
+const DOCUMENTS: &str = "documents";
+
 /// Which of the site's songs have been removed, one to a line. They would be
-/// back on the next visit otherwise.
-pub const REMOVED: &str = ".local/share/audium/removed";
+/// back on the next visit otherwise. Kept with the documents, and not one that
+/// audium knows of.
+const REMOVED: &str = "removed";
 
 /// A song that comes with the site.
 struct Offer {
@@ -38,8 +42,8 @@ pub enum Source {
 }
 
 pub struct Shelf {
-    database: Option<IdbDatabase>,
-    home: Home,
+    songs: Option<IdbDatabase>,
+    documents: Option<IdbDatabase>,
     offers: Vec<Offer>,
     /// What is in [`REMOVED`].
     removed: RefCell<String>,
@@ -47,18 +51,20 @@ pub struct Shelf {
     recent: RefCell<HashMap<String, File>>,
 }
 
-/// Deletes every song that was imported.
+/// Deletes every song that was imported, and every document.
 #[expect(
     clippy::future_not_send,
     reason = "the browser is single threaded and nothing here crosses a thread"
 )]
-pub async fn forget_songs() {
+pub async fn forget() {
     // Emptied and not deleted, which would wait for every tab that has it open.
-    if let Some(database) = database::open(DATABASE, SONGS).await
-        && let Some(songs) = Drawer::open(&database, SONGS, IdbTransactionMode::Readwrite)
-        && songs.store.clear().is_ok()
-    {
-        songs.closed().await;
+    for (database, drawer) in [(DATABASE, SONGS), (DESK, DOCUMENTS)] {
+        if let Some(database) = database::open(database, drawer).await
+            && let Some(drawer) = Drawer::open(&database, drawer, IdbTransactionMode::Readwrite)
+            && drawer.store.clear().is_ok()
+        {
+            drawer.closed().await;
+        }
     }
 }
 
@@ -86,19 +92,21 @@ impl Shelf {
                 })
             })
             .collect();
-        let home = Home::open().await;
-        let removed = home.files(&[REMOVED]).await.pop();
         Self {
-            database: database::open(DATABASE, SONGS).await,
-            home,
+            songs: database::open(DATABASE, SONGS).await,
+            documents: database::open(DESK, DOCUMENTS).await,
             offers,
-            removed: RefCell::new(removed.map_or_else(String::new, |(_, names)| text(&names))),
+            removed: RefCell::default(),
             recent: RefCell::default(),
         }
     }
 
     fn store(&self, mode: IdbTransactionMode) -> Option<IdbObjectStore> {
-        Drawer::open(self.database.as_ref()?, SONGS, mode).map(|songs| songs.store)
+        Drawer::open(self.songs.as_ref()?, SONGS, mode).map(|songs| songs.store)
+    }
+
+    fn desk(&self, mode: IdbTransactionMode) -> Option<IdbObjectStore> {
+        Drawer::open(self.documents.as_ref()?, DOCUMENTS, mode).map(|desk| desk.store)
     }
 
     /// Every song there is. An imported one has no tags here: audium keeps
@@ -173,7 +181,7 @@ impl Shelf {
             let mut removed = self.removed.borrow_mut();
             removed.push_str(name);
             removed.push('\n');
-            self.home.write(REMOVED, removed.as_bytes());
+            self.save(REMOVED, &removed);
         }
     }
 }
@@ -181,34 +189,49 @@ impl Shelf {
 // -- Documents ----------------------------------------------------------------
 
 impl Shelf {
-    /// Everything audium has written down, or somebody has for it.
+    /// Everything audium has written down. What was removed is with it, so this
+    /// is also when the shelf learns of that: ask for it before the songs.
     #[expect(
         clippy::future_not_send,
         reason = "the browser is single threaded and nothing here crosses a thread"
     )]
     pub async fn documents(&self) -> Vec<News> {
-        self.home
-            .files(home::places("audium"))
-            .await
+        let Some(desk) = self.desk(IdbTransactionMode::Readonly) else {
+            return Vec::new();
+        };
+        let (Ok(names), Ok(contents)) = (desk.get_all_keys(), desk.get_all()) else {
+            return Vec::new();
+        };
+        // Both are listened to before either is waited for, or the second could
+        // answer to nobody.
+        let (names, contents) = (answer(&names), answer(&contents));
+        let (Ok(names), Ok(contents)) = (names.await, contents.await) else {
+            return Vec::new();
+        };
+        let mut documents: Vec<(String, String)> = Array::from(&names)
+            .iter()
+            .zip(Array::from(&contents).iter())
+            .filter_map(|(name, contents)| Some((name.as_string()?, contents.as_string()?)))
+            .collect();
+        for (_, names) in documents.extract_if(.., |(name, _)| name == REMOVED) {
+            self.removed.replace(names);
+        }
+        documents
             .into_iter()
-            .filter_map(|(path, contents)| {
-                let name = path.rsplit('/').next()?;
-                // Where audium would look for it, and nowhere else.
-                (document_path(name) == path && path != REMOVED)
-                    .then(|| News::Document(name.to_owned(), text(&contents)))
-            })
+            .map(|(name, contents)| News::Document(name, contents))
             .collect()
     }
 
+    /// Nobody has to wait for this: a later look comes after it.
     pub fn save(&self, name: &str, contents: &str) {
-        self.home.write(&document_path(name), contents.as_bytes());
+        if let Some(desk) = self.desk(IdbTransactionMode::Readwrite) {
+            let _ = desk.put_with_key(&JsValue::from_str(contents), &JsValue::from_str(name));
+        }
     }
 
     pub fn discard(&self, name: &str) {
-        self.home.remove(&document_path(name));
+        if let Some(desk) = self.desk(IdbTransactionMode::Readwrite) {
+            let _ = desk.delete(&JsValue::from_str(name));
+        }
     }
-}
-
-fn text(contents: &[u8]) -> String {
-    String::from_utf8_lossy(contents).into_owned()
 }
