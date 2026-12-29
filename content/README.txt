@@ -14,13 +14,15 @@ note on what it does. After changing one, type: exec swagsh
 
 ON THIS MACHINE
 
-  busybox               common unix/linux command-line utilities
+  busybox               common unix/linux command-line utilities:
+                        ls, cp, grep and more; type it for a list
   lua                   a language, if you want to write something
-  vi                    an editor, esc then :q! to leave
+  vi                    an editor; esc, then :wq saves, :q! does not
   doom                  the first episode; ctrl-c leaves
   tetris, snake         two more games; q leaves
   life, stars           two things to look at; q leaves
-  free, top             the memory and processor of this machine
+  free, top             the memory and processor of this machine,
+                        the one in the tab and not your own
 
 
 YOUR FILES
