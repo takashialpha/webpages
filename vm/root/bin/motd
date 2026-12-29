@@ -10,7 +10,7 @@ https://github.com/takashialpha/swagsh
 
 EOF
 # Short enough for a phone.
-printf '%s\n' "New here?  ${accent}less README.txt$off  (q closes it)" \
+printf '%s\n' "New here?  ${accent}cat README.txt$off" \
     "Leaving?   ${accent}exit$off" ""
 
 login=$(page login)

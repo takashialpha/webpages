@@ -7,23 +7,6 @@ is running in this tab, and you are its user, guest.
 You cannot break anything. Only your home directory can be changed,
 and /tmp, which is emptied when you leave.
 
-
-FIRST STEPS
-
-Type a command and press enter.
-
-  ls                    what is in this directory
-  cat FILE              print a file
-  cd DIRECTORY          go to a directory; cd alone goes home
-  pwd                   where you are
-  mkdir NAME            make a directory
-  cp FROM TO            copy a file
-  mv FROM TO            move or rename one
-  rm FILE               delete one, for good
-  vi FILE               edit one; :wq saves and quits, :q! only quits
-  less FILE             read a long one; q closes it
-
-
 swagsh runs what is written for sh, and most of what is written for
 bash. Its settings are in ~/.config/swagsh/config.toml, each with a
 note on what it does. After changing one, type: exec swagsh
@@ -31,12 +14,13 @@ note on what it does. After changing one, type: exec swagsh
 
 ON THIS MACHINE
 
+  busybox               common unix/linux command-line utilities
   lua                   a language, if you want to write something
+  vi                    an editor, esc then :q! to leave
   doom                  the first episode; ctrl-c leaves
-  tetris  snake         two more games; q leaves
-  life  stars           two things to look at; q leaves
-  free  top             the memory and processor of this machine,
-                        which is a small one, not yours
+  tetris, snake         two more games; q leaves
+  life, stars           two things to look at; q leaves
+  free, top             the memory and processor of this machine
 
 
 YOUR FILES
