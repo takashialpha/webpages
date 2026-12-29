@@ -6,10 +6,7 @@ until [ -e /tmp/sized ]; do usleep 5000; done
 chown guest /dev/ttyS0
 # Job control, so the login starts out holding the terminal.
 set -m
-# swagsh reads the file ENV names and has no /etc/profile of its own accord. The
-# -l is for swagsh and not for su, which would throw the variable away.
-cd /home/guest
-ENV=/etc/profile su -- guest -l
+su - guest
 # The shell wrote its history as it ended, so `keep` has the last word: it tells
 # the page once that is kept.
 echo now >/tmp/leaving

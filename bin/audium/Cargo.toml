@@ -20,7 +20,7 @@ path = "src/main.rs"
 anyhow = "1"
 # One release, and `just bump` is what moves it. To try a checkout, put
 # `{ path = "/path/to/audium" }` here for as long as that takes.
-audium = "=2.1.0"
+audium = "=2.1.1"
 guest.workspace = true
 
 [lints]
