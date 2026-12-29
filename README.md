@@ -12,9 +12,9 @@ Why any of it works the way it does is in the code, next to the thing it explain
 
 ## What it does
 
-**swagsh, on a machine of its own.** `/swagsh` is not a shell written for the page. It is swagsh as anybody would install it, on a small Linux, on a pc emulated by [v86](https://github.com/copy/v86), all in the visitor's browser: about 4 MB, a couple of seconds, then kept by the browser. The server only sends the files, and nothing typed leaves the page unless it is typed to `wget`. While it loads the page says what it is and how far along it is, and if it cannot start it says why. There is no second shell to fall back to.
+**swagsh, on a machine of its own.** `/swagsh` is not a shell written for the page. It is swagsh as anybody would install it, on a small Linux, on a pc emulated by [v86](https://github.com/copy/v86), all in the visitor's browser: about 4 MB, a couple of seconds, then kept by the browser. The server only sends the files, and nothing typed leaves the page unless it is typed to `wget`. While it loads the page says what it is and how far along it is, and if it cannot start it says why.
 
-The visitor is `guest`, with a home directory, the part of busybox that is of use to an ordinary user for the usual commands, and `lua`: pipes, jobs, completion, history and `vi` all work, because nothing is pretending. The terminal is drawn in the site's own font and colours. It scrolls back, links are links, `ctrl-c` copies if something is selected, and paste is a paste. On a touch device a row of keys sits under the screen for the keys a phone keyboard does not have. `exit` goes back to the front page, and leaving the page is the end of the machine and everything on it.
+The visitor is `guest`, with a home directory, the part of busybox that is of use to an ordinary user for the usual commands, and `lua`: pipes, jobs, completion, history and `vi` all work. The terminal is drawn in the site's own font and colours. It scrolls back, links are links, `ctrl-c` copies if something is selected, and paste is a paste. On a touch device a row of keys sits under the screen for the keys a phone keyboard does not have. `exit` goes back to the front page, and leaving the page is the end of the machine and everything on it.
 
 **What the site adds to it.** `/swagsh` is about swagsh, so the greeting is short and the rest is in `README.txt`, in the home directory: a first look at a shell for whoever has not used one, what there is on the machine, and whose it is. It is `content/README.txt`. `tetris`, `snake`, `life` and `stars` are the programs in `bin/`, and `doom` is Doom, below. All of them are one program, `vm/commands`, which is linked to under each name and has clap for its arguments. The programs and the login line are answered by the page: it sends a word down a serial line and `src/requests.rs` answers it, so the games are still wasm programs the browser runs itself. A program takes the whole terminal and the shell waits; in a game `q` or `ctrl-c` leaves (only `ctrl-c` in Doom), and the terminal answers both itself, so nothing that draws can trap you.
 
@@ -54,7 +54,7 @@ just build   # release build into target/release and target/site
 just check   # what CI runs: fmt, clippy for ssr, hydrate, the programs and the machine's commands, unused deps, build
 ```
 
-`just --list` has the rest. The address comes from `site-addr` in `Cargo.toml`, or `LEPTOS_SITE_ADDR`.
+`just` has the rest. The address comes from `site-addr` in `Cargo.toml`, or `LEPTOS_SITE_ADDR`.
 
 One site takes a few builds. `just guests` builds the programs, which compile for a different target, `just songs` fetches the songs audium has to start with, and `just vm` builds the machine; each hashes its filenames and leaves a `hash.txt` in `public/`, and cargo-leptos copies that into the site. Build with `just build` rather than `cargo leptos build` on its own, or `/swagsh` has nothing to start.
 
